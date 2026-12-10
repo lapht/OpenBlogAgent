@@ -90,4 +90,42 @@ describe("loadEnv", () => {
       /OPENBLOG_CONTENT_LANGUAGE/
     );
   });
+
+  describe("provider order and the OpenAI-compatible provider", () => {
+    it("defaults to OpenRouter then Ollama", () => {
+      expect(loadEnv({}).OPENBLOG_PROVIDERS).toEqual(["openrouter", "ollama"]);
+    });
+
+    it("reads a configured order", () => {
+      expect(
+        loadEnv({ OPENBLOG_PROVIDERS: " openai-compatible , ollama " }).OPENBLOG_PROVIDERS
+      ).toEqual(["openai-compatible", "ollama"]);
+    });
+
+    it.each(["", "openai", "ollama,ollama", " , "])("rejects OPENBLOG_PROVIDERS=%j", (value) => {
+      expect(() => loadEnv({ OPENBLOG_PROVIDERS: value })).toThrow(/OPENBLOG_PROVIDERS/);
+    });
+
+    it("parses extra headers as a JSON object of strings, without echoing a bad value", () => {
+      expect(
+        loadEnv({ OPENAI_COMPATIBLE_HEADERS: '{"api-key":"k"}' }).OPENAI_COMPATIBLE_HEADERS
+      ).toEqual({ "api-key": "k" });
+      for (const bad of ["not-json-secret", '["a"]', '{"n":1}']) {
+        let message = "";
+        try {
+          loadEnv({ OPENAI_COMPATIBLE_HEADERS: bad });
+        } catch (error) {
+          message = (error as Error).message;
+        }
+        expect(message).toContain("OPENAI_COMPATIBLE_HEADERS");
+        expect(message).not.toContain(bad);
+      }
+    });
+
+    it("requires a URL as base URL", () => {
+      expect(() => loadEnv({ OPENAI_COMPATIBLE_BASE_URL: "localhost:1234" })).toThrow(
+        /OPENAI_COMPATIBLE_BASE_URL/
+      );
+    });
+  });
 });

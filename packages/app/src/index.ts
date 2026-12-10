@@ -11,8 +11,11 @@ import {
 import { logger as defaultLogger, type ILogger } from "@openblog/logger";
 import { createWebhookNotifier, type Notifier } from "@openblog/notify";
 import {
-  createDefaultTextGenerationProvider,
+  createProviderChain,
   OllamaProvider,
+  ProviderError,
+  type TextGenerationProvider,
+  OpenAICompatibleProvider,
   OpenRouterProvider
 } from "@openblog/providers";
 import {
@@ -506,23 +509,58 @@ function siteOrigin(config: EnvSchema): string | undefined {
   }
 }
 
+/**
+ * The providers of `OPENBLOG_PROVIDERS`, in order, that are configured (ADR-050). An unconfigured
+ * one is a choice, not an outage, so it is skipped rather than tried and failed over: OpenRouter
+ * without `OPENROUTER_API_KEY`, the OpenAI-compatible one without `OPENAI_COMPATIBLE_BASE_URL`.
+ * Ollama needs nothing and is always available.
+ */
+export function createTextProviders(config: EnvSchema): TextGenerationProvider[] {
+  const build: Record<
+    (typeof config.OPENBLOG_PROVIDERS)[number],
+    () => TextGenerationProvider | undefined
+  > = {
+    openrouter: () =>
+      config.OPENROUTER_API_KEY
+        ? new OpenRouterProvider({
+            apiKey: config.OPENROUTER_API_KEY,
+            model: config.OPENROUTER_MODEL,
+            siteUrl: config.OPENROUTER_SITE_URL,
+            siteName: config.OPENROUTER_SITE_NAME
+          })
+        : undefined,
+    "openai-compatible": () =>
+      config.OPENAI_COMPATIBLE_BASE_URL
+        ? new OpenAICompatibleProvider({
+            baseUrl: config.OPENAI_COMPATIBLE_BASE_URL,
+            apiKey: config.OPENAI_COMPATIBLE_API_KEY,
+            model: config.OPENAI_COMPATIBLE_MODEL,
+            embeddingModel: config.OPENAI_COMPATIBLE_EMBEDDING_MODEL,
+            headers: config.OPENAI_COMPATIBLE_HEADERS
+          })
+        : undefined,
+    ollama: () =>
+      new OllamaProvider({ baseUrl: config.OLLAMA_BASE_URL, model: config.OLLAMA_MODEL })
+  };
+  return config.OPENBLOG_PROVIDERS.map((id) => build[id]()).filter(
+    (provider): provider is TextGenerationProvider => provider !== undefined
+  );
+}
+
 function createLlm(config: EnvSchema): LlmPort {
-  return createDefaultTextGenerationProvider({
-    // Without an API key OpenRouter is skipped on purpose: a missing key is a
-    // configuration choice, not an outage, so Ollama becomes the primary provider.
-    openRouter: config.OPENROUTER_API_KEY
-      ? new OpenRouterProvider({
-          apiKey: config.OPENROUTER_API_KEY,
-          model: config.OPENROUTER_MODEL,
-          siteUrl: config.OPENROUTER_SITE_URL,
-          siteName: config.OPENROUTER_SITE_NAME
-        })
-      : undefined,
-    ollama: new OllamaProvider({
-      baseUrl: config.OLLAMA_BASE_URL,
-      model: config.OLLAMA_MODEL
-    })
-  });
+  const providers = createTextProviders(config);
+  if (providers.length === 0) {
+    // Commands that never generate (list, settings, secrets) must still work, so this fails per call.
+    const message = `No LLM provider is configured: OPENBLOG_PROVIDERS=${config.OPENBLOG_PROVIDERS.join(",")} lists none that is set up (set OPENROUTER_API_KEY or OPENAI_COMPATIBLE_BASE_URL, or add ollama)`;
+    return {
+      id: "none",
+      generate: () =>
+        Promise.reject(
+          new ProviderError({ kind: "auth", message, provider: "none", retryable: false })
+        )
+    };
+  }
+  return createProviderChain(providers);
 }
 
 function createWordPressTaxonomy(

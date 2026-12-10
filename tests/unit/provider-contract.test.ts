@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OllamaProvider } from "../../packages/providers/src/ollama";
+import { OpenAICompatibleProvider } from "../../packages/providers/src/openai-compatible";
 import { OpenRouterProvider } from "../../packages/providers/src/openrouter";
 import { ProviderError, type TextGenerationProvider } from "../../packages/providers/src/types";
 
@@ -16,6 +17,18 @@ const providers: Array<{
     create: () => new OpenRouterProvider({ apiKey: "k", maxRetries: 1, baseDelayMs: 1 }),
     ok: { model: "m", choices: [{ message: { content: " hello " } }] },
     empty: { choices: [{ message: { content: "  " } }] }
+  },
+  {
+    name: "openai-compatible",
+    create: () =>
+      new OpenAICompatibleProvider({
+        baseUrl: "http://127.0.0.1:1234/v1",
+        model: "local",
+        maxRetries: 1,
+        baseDelayMs: 1
+      }),
+    ok: { model: "m", choices: [{ message: { content: " hello " } }] },
+    empty: { choices: [{ message: { content: null } }] }
   },
   {
     name: "ollama",

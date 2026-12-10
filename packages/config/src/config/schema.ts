@@ -3,6 +3,9 @@ import path from "node:path";
 import { languageCodeSchema, NOTIFY_EVENTS } from "@openblog/types";
 import { z } from "zod";
 
+/** Text generation providers `OPENBLOG_PROVIDERS` can list. */
+export const PROVIDER_IDS = ["openrouter", "openai-compatible", "ollama"] as const;
+
 /**
  * Parses an env string as an explicit boolean. Only "true" and "false"
  * (case-insensitive) are accepted; anything else is a validation error, unlike
@@ -55,6 +58,60 @@ export const envSchema = z.object({
   OPENROUTER_SITE_NAME: optionalString(),
   OLLAMA_BASE_URL: optionalString(),
   OLLAMA_MODEL: optionalString(),
+  /**
+   * Providers tried in order, comma-separated: `openrouter`, `openai-compatible`, `ollama`. The next
+   * one is used only when the current one is unavailable (ADR-050). An unconfigured one is skipped.
+   */
+  OPENBLOG_PROVIDERS: z
+    .string()
+    .trim()
+    .default("openrouter,ollama")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean)
+    )
+    .pipe(z.array(z.enum(PROVIDER_IDS)).min(1, "list at least one provider"))
+    .refine((ids) => new Set(ids).size === ids.length, "a provider is listed twice"),
+  /** Base URL of an OpenAI-compatible API up to the version, e.g. https://api.openai.com/v1. Unset: provider skipped. */
+  OPENAI_COMPATIBLE_BASE_URL: optionalString().pipe(
+    z
+      .string()
+      .regex(/^https?:\/\/[^/]/i, "expected an http(s) URL")
+      .optional()
+  ),
+  /** Bearer key of the OpenAI-compatible API; optional for local servers. */
+  OPENAI_COMPATIBLE_API_KEY: optionalString(), // secret
+  OPENAI_COMPATIBLE_MODEL: optionalString(),
+  /** Model for embeddings on the same endpoint. Unset: `OPENAI_COMPATIBLE_MODEL`. */
+  OPENAI_COMPATIBLE_EMBEDDING_MODEL: optionalString(),
+  /** Extra headers as a JSON object of strings, e.g. `{"api-key":"..."}` for Azure OpenAI. */
+  OPENAI_COMPATIBLE_HEADERS: optionalString().pipe(
+    z
+      .string()
+      .transform((value, context) => {
+        try {
+          const parsed: unknown = JSON.parse(value);
+          if (
+            parsed &&
+            typeof parsed === "object" &&
+            !Array.isArray(parsed) &&
+            Object.values(parsed).every((header) => typeof header === "string")
+          ) {
+            return parsed as Record<string, string>;
+          }
+        } catch {
+          // reported below, without echoing the value
+        }
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "expected a JSON object of strings"
+        });
+        return z.NEVER;
+      })
+      .optional()
+  ), // secret
 
   OPENBLOG_DEFAULT_PUBLISHER: optionalString(),
   OPENBLOG_OUTPUT_DIR: z.string().default("output/articles"),
@@ -267,6 +324,8 @@ export const allowedHostNames = (config: Pick<EnvSchema, "OPENBLOG_ALLOWED_HOSTS
 /** Variables holding credentials. Their values must never be logged or echoed. */
 export const SECRET_ENV_KEYS = [
   "OPENROUTER_API_KEY",
+  "OPENAI_COMPATIBLE_API_KEY",
+  "OPENAI_COMPATIBLE_HEADERS",
   "OPENBLOG_API_KEY",
   "OPENBLOG_SECRETS_KEY",
   "OPENBLOG_GHOST_ADMIN_API_KEY",

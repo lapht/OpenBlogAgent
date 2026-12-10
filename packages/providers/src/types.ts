@@ -59,3 +59,22 @@ export class ProviderError extends Error {
     this.details = init.details;
   }
 }
+
+export interface EmbedRequest {
+  input: string[];
+  /** Model for this call; overrides the provider's configured embedding model. */
+  model?: string;
+  signal?: AbortSignal;
+}
+
+export interface EmbedResult {
+  /** One vector per input, in input order. */
+  vectors: number[][];
+  model: string;
+  usage?: GenerateUsage;
+}
+
+export interface EmbeddingProvider {
+  readonly id: string;
+  embed(request: EmbedRequest): Promise<EmbedResult>;
+}

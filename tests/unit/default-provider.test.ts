@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createDefaultTextGenerationProvider } from "../../packages/providers/src";
+import {
+  createDefaultTextGenerationProvider,
+  createProviderChain
+} from "../../packages/providers/src";
 import { ProviderError, type TextGenerationProvider } from "../../packages/providers/src/types";
 
 const failing = (kind: ProviderError["kind"], retryable: boolean): TextGenerationProvider => ({
@@ -82,5 +85,61 @@ describe("createDefaultTextGenerationProvider", () => {
     await provider.generate({ prompt: "hi", model: "qwen2.5" });
 
     expect(ollama.generate).toHaveBeenCalledWith({ prompt: "hi", model: "qwen2.5" });
+  });
+});
+
+describe("createProviderChain", () => {
+  const named = (id: string, impl: TextGenerationProvider["generate"]): TextGenerationProvider => ({
+    id,
+    generate: vi.fn(impl)
+  });
+  const unavailable = (id: string) =>
+    named(id, () =>
+      Promise.reject(
+        new ProviderError({ kind: "server", message: `${id} down`, provider: id, retryable: true })
+      )
+    );
+
+  it("walks the configured order with the same fallback rules", async () => {
+    const third = named("ollama", () => Promise.resolve({ text: "ok", model: "llama" }));
+    const chain = createProviderChain([
+      unavailable("openai-compatible"),
+      unavailable("openrouter"),
+      third
+    ]);
+
+    await expect(chain.generate({ prompt: "hi", model: "x" })).resolves.toMatchObject({
+      text: "ok"
+    });
+    expect(chain.id).toBe("openai-compatible+openrouter+ollama");
+    expect(third.generate).toHaveBeenCalledWith({ prompt: "hi", model: undefined });
+  });
+
+  it("stops at a non-retryable error of a fallback and names every failure", async () => {
+    const last = named("ollama", () => Promise.resolve({ text: "never", model: "m" }));
+    const chain = createProviderChain([
+      unavailable("openai-compatible"),
+      named("openrouter", () =>
+        Promise.reject(
+          new ProviderError({
+            kind: "auth",
+            message: "bad key",
+            provider: "openrouter",
+            retryable: false
+          })
+        )
+      ),
+      last
+    ]);
+
+    await expect(chain.generate({ prompt: "hi" })).rejects.toThrow(
+      /openai-compatible failed: openai-compatible down.*openrouter failed: bad key/
+    );
+    expect(last.generate).not.toHaveBeenCalled();
+  });
+
+  it("returns a single provider unchanged", () => {
+    const only = unavailable("ollama");
+    expect(createProviderChain([only])).toBe(only);
   });
 });

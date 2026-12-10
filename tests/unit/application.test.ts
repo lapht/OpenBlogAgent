@@ -5,7 +5,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { loadEnv } from "../../packages/config/src";
-import { createApplication, loadStaticTaxonomy } from "../../packages/app/src";
+import { createApplication, createTextProviders, loadStaticTaxonomy } from "../../packages/app/src";
+import { loadEnv } from "../../packages/config/src/config/env";
 import { runCli } from "../../apps/cli/src/run";
 import { scriptedProvider } from "../mocks/scripted-provider";
 
@@ -108,6 +109,17 @@ describe("createApplication", () => {
 
     expect(app.info).toEqual({ publisherIds, taxonomyProvider });
     await app.dispose();
+  });
+
+  it("opens without a configured provider and fails the run naming what to set", async () => {
+    const app = await createApplication(env({ OPENBLOG_PROVIDERS: "openai-compatible" }));
+    try {
+      await expect(app.workflow.run({ topic: "No provider" })).rejects.toThrow(
+        /No LLM provider is configured.*OPENAI_COMPATIBLE_BASE_URL/
+      );
+    } finally {
+      await app.dispose();
+    }
   });
 
   it("uses injected adapters instead of building them", async () => {
@@ -225,5 +237,30 @@ describe("CLI entry", () => {
       await runCli({ argv: ["generate"], env: env(), stderr: (text) => stderr.push(text) })
     ).toBe(64);
     expect(stderr.join()).toContain("Missing article topic");
+  });
+});
+
+describe("createTextProviders", () => {
+  const ids = (input: Record<string, string>) =>
+    createTextProviders(loadEnv(input)).map((p) => p.id);
+
+  it("keeps today's default: OpenRouter when it has a key, then Ollama", () => {
+    expect(ids({})).toEqual(["ollama"]);
+    expect(ids({ OPENROUTER_API_KEY: "k" })).toEqual(["openrouter", "ollama"]);
+  });
+
+  it("follows OPENBLOG_PROVIDERS and skips the unconfigured ones", () => {
+    const configured = {
+      OPENAI_COMPATIBLE_BASE_URL: "http://127.0.0.1:1234/v1",
+      OPENROUTER_API_KEY: "k"
+    };
+    expect(ids({ ...configured, OPENBLOG_PROVIDERS: "openai-compatible,ollama" })).toEqual([
+      "openai-compatible",
+      "ollama"
+    ]);
+    expect(
+      ids({ ...configured, OPENBLOG_PROVIDERS: "ollama,openai-compatible,openrouter" })
+    ).toEqual(["ollama", "openai-compatible", "openrouter"]);
+    expect(ids({ OPENBLOG_PROVIDERS: "openai-compatible,openrouter" })).toEqual([]);
   });
 });
