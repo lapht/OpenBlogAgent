@@ -377,6 +377,8 @@ export type AgentModelKey = "planner" | "writer" | "editor" | "seo" | "classific
 
 export interface CreateArticleGenerationWorkflowOptions {
   logger: ILogger;
+  /** The stored settings version these options came from, recorded on each new run (ADR-048). */
+  settingsVersion?: number | null;
   llm: LlmPort;
   /**
    * Model per agent, sent as `GenerateRequest.model`. An agent without an entry uses the provider's
@@ -1438,6 +1440,7 @@ export function createArticleGenerationWorkflow(
         ? await memory.beginWorkflow({
             workflowName: ARTICLE_GENERATION_WORKFLOW_NAME,
             topic,
+            settingsVersion: options.settingsVersion ?? null,
             // The brief as given, plus the language it resolved to so that resume and approve keep
             // it; the word range stays unresolved so a resume follows later changes to the limits.
             metadata: {

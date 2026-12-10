@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { TopicBacklogStore } from "../backlog";
 import { SchedulerStore } from "../scheduler";
+import { SettingsStore } from "../settings";
 import { runStorageMigrations, SQLiteDatabaseConnection } from "../database";
 import {
   ArticleRepository,
@@ -23,6 +24,8 @@ export interface SQLiteMemoryServiceHandle {
   backlog: TopicBacklogStore;
   /** Scheduler lock and usage totals in the same database. */
   scheduler: SchedulerStore;
+  /** Versions of the stored runtime settings in the same database. */
+  settings: SettingsStore;
   disconnect(): Promise<void>;
 }
 
@@ -50,6 +53,7 @@ export async function createSQLiteMemoryService(
     memoryService,
     backlog: new TopicBacklogStore(db),
     scheduler: new SchedulerStore(db),
+    settings: new SettingsStore(db),
     async disconnect(): Promise<void> {
       await connection.disconnect();
     }

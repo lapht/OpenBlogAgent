@@ -62,6 +62,13 @@ export const buildServer = async (options?: BuildServerOptions): Promise<Fastify
 
   if (application) {
     app.decorate("application", application);
+    // A settings version stored meanwhile (CLI, dashboard) applies to this request's work (ADR-048).
+    // If it cannot be built, reads keep working on the previous one and new runs report the error.
+    app.addHook("onRequest", async (request) => {
+      await application.refresh().catch((error: unknown) => {
+        request.log.warn({ err: error }, "Active settings version could not be applied");
+      });
+    });
   }
   // Runs in progress finish before the application (and its store) is disposed.
   app.addHook("onClose", async () => {

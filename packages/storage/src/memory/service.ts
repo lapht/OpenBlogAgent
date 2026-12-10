@@ -21,6 +21,8 @@ export interface WorkflowStartParams {
   workflowName: string;
   topic: string;
   metadata?: Record<string, unknown>;
+  /** The settings version the run starts with (ADR-048). */
+  settingsVersion?: number | null;
 }
 
 export interface WorkflowStartResult {
@@ -149,6 +151,7 @@ export class MemoryService {
         isDuplicate: Boolean(original),
         duplicateOfWorkflowId: original?.id ?? null,
         metadata: params.metadata ?? {},
+        settingsVersion: params.settingsVersion ?? null,
         errorMessage: null,
         errorCode: null,
         failedStep: null,
@@ -377,6 +380,7 @@ export class MemoryService {
       failedStep: workflow.failedStep,
       errorCode: workflow.errorCode,
       createdAt: workflow.createdAt,
+      settingsVersion: workflow.settingsVersion ?? null,
       totalTokens: totals.get(workflow.id)?.totalTokens ?? 0,
       costUsd: totals.get(workflow.id)?.costUsd ?? 0,
       review: (reviews.get(workflow.id) as { review?: StoredReview } | undefined)?.review ?? null,
@@ -403,6 +407,7 @@ export class MemoryService {
       errorMessage: workflow.errorMessage,
       createdAt: workflow.createdAt,
       completedAt: workflow.completedAt,
+      settingsVersion: workflow.settingsVersion ?? null,
       totalTokens: steps.reduce((sum, record) => sum + (record.usage?.totalTokens ?? 0), 0),
       costUsd: steps.reduce((sum, record) => sum + (record.usage?.costUsd ?? 0), 0),
       review: (review as { review?: StoredReview } | undefined)?.review ?? null,

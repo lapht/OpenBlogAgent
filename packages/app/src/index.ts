@@ -1,5 +1,6 @@
-import type { EnvSchema } from "@openblog/config";
+import type { EnvironmentSource, EnvSchema } from "@openblog/config";
 import {
+  ARTICLE_GENERATION_WORKFLOW_NAME,
   createArticleGenerationWorkflow,
   type ArticleGenerationWorkflow,
   type LlmPort,
@@ -26,13 +27,14 @@ import {
   type ITagProvider,
   type TaxonomyProviderConfig
 } from "@openblog/publishers";
-import { createSQLiteMemoryService } from "@openblog/storage";
+import { createSQLiteMemoryService, type SQLiteMemoryServiceHandle } from "@openblog/storage";
 
 import { createSourceReader, type ContentFetcher } from "@openblog/research";
 import { createContentFetcherFromConfig } from "./fetcher";
 import { loadPromptOverrides } from "./prompts";
 import { createResearchService, type ResearchService } from "./research";
 import { createSchedulerService, type SchedulerService } from "./scheduler";
+import { createSettingsService, type SettingsService } from "./settings";
 import { loadStaticTaxonomy } from "./taxonomy";
 
 export { loadStaticTaxonomy, type StaticTaxonomy } from "./taxonomy";
@@ -45,6 +47,12 @@ export {
   rotateApiKey,
   type ResolvedApiKey
 } from "./api-key";
+export {
+  createSettingsService,
+  openSettings,
+  type SettingsService,
+  type SettingsView
+} from "./settings";
 export {
   createResearchService,
   loadResearchSources,
@@ -89,6 +97,11 @@ export interface ApplicationOverrides {
   notifier?: Notifier;
   /** The clock research scoring and decisions use (tests). */
   clock?: () => Date;
+  /**
+   * The raw environment `config` was loaded from. With it, stored runtime settings apply and
+   * environment variables lock their fields (ADR-048); without it, `config` is used as is.
+   */
+  environment?: EnvironmentSource;
 }
 
 export interface Application {
@@ -109,6 +122,13 @@ export interface Application {
   research?: ResearchService;
   /** `schedule run-once`: the next unit of work, safe to call from cron. Absent without the SQLite store. */
   scheduler?: SchedulerService;
+  /** Stored runtime settings; absent without `overrides.environment` or the SQLite store. */
+  settings?: SettingsService;
+  /**
+   * Picks up a new active settings version for `research`, `scheduler` and `info` (new runs do it
+   * by themselves). Cheap when nothing changed; the server calls it before each request.
+   */
+  refresh(): Promise<void>;
   /** What was wired, for diagnostics. */
   info: {
     publisherIds: string[];
@@ -117,13 +137,28 @@ export interface Application {
   dispose(): Promise<void>;
 }
 
-/** The single place where adapters are built from validated config and wired into the workflow. */
-export async function createApplication(
-  config: EnvSchema,
-  overrides: ApplicationOverrides = {}
-): Promise<Application> {
-  const logger = overrides.logger ?? defaultLogger;
+/** Everything built from one settings snapshot: a run keeps the one it started with (ADR-048). */
+interface Runtime {
+  version: number | null;
+  workflow: ArticleGenerationWorkflow;
+  research?: ResearchService;
+  scheduler?: SchedulerService;
+  info: Application["info"];
+}
 
+/** Shared by every runtime: the store and the caller's overrides. */
+interface RuntimeContext {
+  overrides: ApplicationOverrides;
+  logger: ILogger;
+  memory?: MemoryPort;
+  memoryStore?: SQLiteMemoryServiceHandle;
+}
+
+async function buildRuntime(
+  config: EnvSchema,
+  version: number | null,
+  { overrides, logger, memory, memoryStore }: RuntimeContext
+): Promise<Runtime> {
   // Before anything is opened: an unusable override must stop the application here, not a run.
   const prompts = config.OPENBLOG_PROMPTS_DIR
     ? loadPromptOverrides(config.OPENBLOG_PROMPTS_DIR)
@@ -206,12 +241,6 @@ export async function createApplication(
   const categories = categoryProvider;
   const tags = tagProvider;
 
-  const memoryStore = overrides.memory
-    ? undefined
-    : await createSQLiteMemoryService({ filePath: config.OPENBLOG_MEMORY_DB_PATH });
-
-  const memory = overrides.memory ?? memoryStore?.memoryService;
-
   // One safe fetcher serves both the source pages of a run and the research sources.
   const fetcher = overrides.fetcher ?? createContentFetcherFromConfig(config);
 
@@ -228,6 +257,7 @@ export async function createApplication(
       : undefined);
 
   const workflow = createArticleGenerationWorkflow({
+    settingsVersion: version,
     notifier,
     logger,
     llm,
@@ -290,7 +320,8 @@ export async function createApplication(
   logger.info("Application created", {
     publishers: publishers.map((publisher) => publisher.id),
     defaultPublisherId: config.OPENBLOG_DEFAULT_PUBLISHER,
-    taxonomyProvider
+    taxonomyProvider,
+    settingsVersion: version
   });
 
   const research = memoryStore
@@ -304,16 +335,8 @@ export async function createApplication(
     : undefined;
 
   return {
+    version,
     workflow,
-    async listRuns(limit = 20): Promise<StoredWorkflowSummary[]> {
-      return (await memory?.listWorkflows?.(limit)) ?? [];
-    },
-    async getRun(workflowId: string): Promise<StoredRunDetails | null> {
-      return (await memory?.getRunDetails?.(workflowId)) ?? null;
-    },
-    async recoverStaleRuns(now?: Date): Promise<string[]> {
-      return (await memory?.recoverStaleRuns?.(config.OPENBLOG_RUN_STALE_AFTER_MINUTES, now)) ?? [];
-    },
     research,
     scheduler:
       memoryStore && research
@@ -328,7 +351,115 @@ export async function createApplication(
             clock: overrides.clock
           })
         : undefined,
-    info: { publisherIds: publishers.map((publisher) => publisher.id), taxonomyProvider },
+    info: { publisherIds: publishers.map((publisher) => publisher.id), taxonomyProvider }
+  };
+}
+
+/**
+ * The single place where adapters are built from validated config and wired into the workflow.
+ *
+ * With `overrides.environment` (the raw variables `config` was loaded from) and the SQLite store,
+ * stored runtime settings apply (ADR-048): new runs use the active version, picked up without a
+ * restart, and `resume`, `revise`, `approve` and `reject` use the version their run started with.
+ * Without it, `config` is used as is.
+ */
+export async function createApplication(
+  config: EnvSchema,
+  overrides: ApplicationOverrides = {}
+): Promise<Application> {
+  const logger = overrides.logger ?? defaultLogger;
+
+  // Before anything is opened: an unusable prompt override in the environment's configuration
+  // stops here, not in a run (a stored one is checked when its runtime is built).
+  if (config.OPENBLOG_PROMPTS_DIR) loadPromptOverrides(config.OPENBLOG_PROMPTS_DIR);
+
+  const memoryStore = overrides.memory
+    ? undefined
+    : await createSQLiteMemoryService({ filePath: config.OPENBLOG_MEMORY_DB_PATH });
+  const memory = overrides.memory ?? memoryStore?.memoryService;
+  const context: RuntimeContext = { overrides, logger, memory, memoryStore };
+
+  const settings =
+    memoryStore && overrides.environment
+      ? createSettingsService({ store: memoryStore.settings, environment: overrides.environment })
+      : undefined;
+
+  // One runtime per settings version in use; version null is the configuration given.
+  const runtimes = new Map<number | null, Promise<Runtime>>();
+  const runtimeFor = (version: number | null): Promise<Runtime> => {
+    let runtime = runtimes.get(version);
+    if (!runtime) {
+      const snapshot = version === null || !settings ? config : settings.configFor(version);
+      runtime = buildRuntime(snapshot, version, context);
+      // A failed build (a stored setting naming a missing file, say) is retried next time.
+      runtime.catch(() => runtimes.delete(version));
+      runtimes.set(version, runtime);
+    }
+    return runtime;
+  };
+
+  let current: Runtime;
+  try {
+    current = await runtimeFor(settings?.activeVersion() ?? null);
+  } catch (error) {
+    await memoryStore?.disconnect();
+    throw error;
+  }
+
+  /** Switches to the active stored version when it changed. Runs in progress keep theirs. */
+  const refresh = async (): Promise<Runtime> => {
+    const latest = settings?.activeVersion() ?? null;
+    if (latest !== current.version) {
+      current = await runtimeFor(latest);
+    }
+    return current;
+  };
+
+  /** The runtime a stored run started with, for the commands that continue it. */
+  const runtimeOfRun = async (workflowId: string): Promise<Runtime> => {
+    if (!settings) return current;
+    const run = await memory?.getRunDetails?.(workflowId);
+    return run ? runtimeFor(run.settingsVersion) : refresh();
+  };
+
+  const workflow: ArticleGenerationWorkflow = {
+    name: ARTICLE_GENERATION_WORKFLOW_NAME,
+    run: async (input) => (await refresh()).workflow.run(input),
+    begin: async (input) => (await refresh()).workflow.begin(input),
+    resume: async (workflowId, options) =>
+      (await runtimeOfRun(workflowId)).workflow.resume(workflowId, options),
+    approve: async (workflowId, input) =>
+      (await runtimeOfRun(workflowId)).workflow.approve(workflowId, input),
+    reject: async (workflowId, input) =>
+      (await runtimeOfRun(workflowId)).workflow.reject(workflowId, input),
+    revise: async (workflowId, input) =>
+      (await runtimeOfRun(workflowId)).workflow.revise(workflowId, input)
+  };
+
+  return {
+    workflow,
+    settings,
+    async refresh(): Promise<void> {
+      await refresh();
+    },
+    async listRuns(limit = 20): Promise<StoredWorkflowSummary[]> {
+      return (await memory?.listWorkflows?.(limit)) ?? [];
+    },
+    async getRun(workflowId: string): Promise<StoredRunDetails | null> {
+      return (await memory?.getRunDetails?.(workflowId)) ?? null;
+    },
+    async recoverStaleRuns(now?: Date): Promise<string[]> {
+      return (await memory?.recoverStaleRuns?.(config.OPENBLOG_RUN_STALE_AFTER_MINUTES, now)) ?? [];
+    },
+    get research() {
+      return current.research;
+    },
+    get scheduler() {
+      return current.scheduler;
+    },
+    get info() {
+      return current.info;
+    },
     async dispose(): Promise<void> {
       await memoryStore?.disconnect();
     }

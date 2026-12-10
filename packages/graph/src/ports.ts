@@ -82,6 +82,8 @@ export interface StoredWorkflowSummary {
   failedStep: string | null;
   errorCode: string | null;
   createdAt: string;
+  /** The stored settings version the run started with; null when none was stored (ADR-048). */
+  settingsVersion: number | null;
   /** Provider usage summed over every stored step of the run. */
   totalTokens: number;
   costUsd: number;
@@ -130,6 +132,8 @@ export interface MemoryPort {
     workflowName: string;
     topic: string;
     metadata?: Record<string, unknown>;
+    /** The settings version the run starts with; resume and revise use it again (ADR-048). */
+    settingsVersion?: number | null;
   }): Promise<{
     workflowId: string;
     isDuplicate: boolean;

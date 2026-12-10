@@ -205,6 +205,20 @@ const migrations: Migration[] = [
   // v10: the angle the model proposed for a topic candidate.
   (db) => {
     addMissingColumns(db, "topic_candidates", { enrichment_json: "TEXT" });
+  },
+
+  // v11: versioned runtime settings (ADR-048) and the version each run started with.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS settings_versions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        settings_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        author TEXT NOT NULL,
+        note TEXT
+      );
+    `);
+    addMissingColumns(db, "workflows", { settings_version: "INTEGER" });
   }
 ];
 
