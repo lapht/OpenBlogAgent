@@ -163,6 +163,19 @@ export class GhostPublisher implements IPublisher {
     }
   }
 
+  /** Lists one post through the Admin API (read-only): a wrong key or site fails here. */
+  async checkConnection(): Promise<{ detail: string }> {
+    if (!this.config.apiKey) {
+      throw new GhostRequestError("auth_failed", "OPENBLOG_GHOST_ADMIN_API_KEY is required");
+    }
+    await ghostFetch(
+      `${ghostAdminBase(this.config.endpoint)}/posts/?limit=1&fields=id`,
+      { method: "GET", headers: this.headers() },
+      { timeoutMs: this.config.timeoutMs }
+    );
+    return { detail: "Admin API key accepted; posts can be read" };
+  }
+
   /** Read-only lookup used by the duplicate policy; failures are thrown to the caller. */
   async findExisting(article: Pick<PublishArticle, "slug">): Promise<ExistingPost | null> {
     const found = await this.findBySlug(ghostAdminBase(this.config.endpoint), article.slug);

@@ -21,6 +21,15 @@ import {
   type SecretsService
 } from "./secrets";
 
+/** A rollback to a version that was never stored. */
+export class SettingsVersionNotFoundError extends Error {
+  readonly code = "not_found";
+  constructor(readonly version: number) {
+    super(`Settings version ${version} does not exist`);
+    this.name = "SettingsVersionNotFoundError";
+  }
+}
+
 export interface SettingsView {
   /** The active stored version; null when nothing was stored (environment and defaults only). */
   version: number | null;
@@ -46,6 +55,12 @@ export interface SettingsService {
     changes: Record<string, string | null>,
     meta: { author: SettingsAuthor; note?: string }
   ): SettingsVersionRecord;
+  /**
+   * Writes a new version holding the settings of an earlier one (credentials are not versioned and
+   * stay as they are). Same validation as `update`; a key an environment variable now locks is
+   * refused only if the rollback would change it. Throws when the version does not exist.
+   */
+  rollback(version: number, meta: { author: SettingsAuthor; note?: string }): SettingsVersionRecord;
   /** Writes a new version holding exactly `settings` (import). Same validation as `update`. */
   replace(
     settings: Record<string, unknown>,
@@ -121,6 +136,18 @@ export function createSettingsService(options: {
         if (value === null || value === "") validateStoredSettings({ [key]: "" }, {});
       }
       return write(next, Object.keys(changes), meta);
+    },
+    rollback(version, meta) {
+      const target = store.get(version);
+      if (!target) throw new SettingsVersionNotFoundError(version);
+      const active = store.latest()?.settings ?? {};
+      const changed = [
+        ...new Set([...Object.keys(active), ...Object.keys(target.settings)])
+      ].filter((key) => active[key] !== target.settings[key]);
+      return write({ ...target.settings }, changed, {
+        author: meta.author,
+        note: meta.note ?? `rollback to version ${version}`
+      });
     },
     replace(settings, meta) {
       return write(settings, Object.keys(settings), meta);

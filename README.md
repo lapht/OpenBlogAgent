@@ -42,7 +42,7 @@ Included:
 - Markdown, WordPress and Ghost publishers; drafts first, explicit approval
 - Structured logs correlated by run, with secret redaction
 - Docker image and Compose file
-- Web dashboard served by the server at `/`: runs, steps, article preview, approve/revise/reject/resume (ADR-051); topic backlog and scheduler status (ADR-052)
+- Web dashboard served by the server at `/`: runs, steps, article preview, approve/revise/reject/resume (ADR-051); topic backlog and scheduler status (ADR-052); settings with connection tests (ADR-053)
 
 Not included:
 
@@ -104,6 +104,7 @@ To build the image from source: `OPENBLOG_IMAGE=openblogagent:local docker compo
 - `GET /openapi.json`
 - `GET /setup/api-key` (once, from the same machine, after the server generated its key)
 - `GET /settings/secrets`, `PUT /settings/secrets/{name}`, `DELETE /settings/secrets/{name}` (write-only credentials; need the API key)
+- `GET /settings`, `PUT /settings`, `GET /settings/history`, `POST /settings/rollback/{version}`, `POST /settings/test/...` (configuration and connection tests; need the API key)
 - `GET /` (the [dashboard](docs/operations.md#dashboard))
 - `GET /topics`, `POST /topics/collect`, `POST /topics/{id}/accept|drop|enrich|generate`, `GET /schedule/status` (need the API key; see [Topic backlog](docs/operations.md#topic-backlog))
 - `POST /runs`, `GET /runs`, `GET /runs/queue`, `GET /runs/{id}`, `GET /runs/{id}/article`, `POST /runs/{id}/resume`, `POST /runs/{id}/approve`, `POST /runs/{id}/reject`, `POST /runs/{id}/revise` (need the API key; see [Operations](docs/operations.md#http-api))

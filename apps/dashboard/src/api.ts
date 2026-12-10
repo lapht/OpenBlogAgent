@@ -173,6 +173,51 @@ export interface SchedulerStatus {
 /** Brief fields without the topic: what a candidate stores, or overrides when generating. */
 export type BriefFields = Omit<StartRunBody, "topic" | "force">;
 
+export type SettingSource = "env" | "stored" | "default";
+
+export interface SettingField {
+  key: string;
+  group: string;
+  kind: "bootstrap" | "runtime" | "credential";
+  type: "string" | "number" | "boolean" | "enum" | "list";
+  options?: string[];
+  default?: string;
+  description: string;
+  source: SettingSource;
+  locked: boolean;
+  secret: boolean;
+  /** Effective value as text; null for credentials and unset optionals. */
+  value: string | null;
+  /** The value in the active stored version, if any. */
+  stored: string | null;
+  set: boolean;
+}
+
+export interface SettingsPayload {
+  version: number | null;
+  groups: Array<{ id: string; label: string }>;
+  fields: SettingField[];
+}
+
+export interface SettingsVersion {
+  id: number;
+  createdAt: string;
+  author: string;
+  note: string | null;
+  settings: Record<string, string>;
+}
+
+export interface ConnectionResult {
+  ok: boolean;
+  target: string;
+  latencyMs: number;
+  detail: string;
+  model?: string;
+  code?: string;
+  samples?: string[];
+  sources?: Array<{ name: string; url: string; status: string; count: number; error?: string }>;
+}
+
 export interface VersionInfo {
   name: string;
   version: string;
@@ -183,7 +228,9 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
-    message: string
+    message: string,
+    /** For `invalid_settings`: the message per refused setting. */
+    readonly fields: Record<string, string> = {}
   ) {
     super(message);
     this.name = "ApiError";
@@ -236,7 +283,12 @@ export function createApiClient(options: ApiClientOptions) {
       }
     }
     if (!response.ok) {
-      const payload = (data ?? {}) as { error?: unknown; code?: unknown; message?: unknown };
+      const payload = (data ?? {}) as {
+        error?: unknown;
+        code?: unknown;
+        message?: unknown;
+        fields?: unknown;
+      };
       const message =
         typeof payload.error === "string"
           ? payload.error
@@ -244,7 +296,11 @@ export function createApiClient(options: ApiClientOptions) {
             ? payload.message
             : `Request failed with status ${response.status}`;
       const code = typeof payload.code === "string" ? payload.code : `http_${response.status}`;
-      throw new ApiError(response.status, code, message);
+      const fields =
+        payload.fields && typeof payload.fields === "object"
+          ? (payload.fields as Record<string, string>)
+          : {};
+      throw new ApiError(response.status, code, message, fields);
     }
     return data as T;
   }
@@ -315,6 +371,27 @@ export function createApiClient(options: ApiClientOptions) {
         { ...overrides, ...(force ? { force } : {}) }
       ),
     scheduleStatus: () => request<SchedulerStatus>("GET", "/schedule/status"),
+    getSettings: () => request<SettingsPayload>("GET", "/settings"),
+    updateSettings: (changes: Record<string, string | null>, note?: string) =>
+      request<SettingsVersion>("PUT", "/settings", { changes, ...(note ? { note } : {}) }),
+    settingsHistory: (limit = 30) =>
+      request<{ active: number | null; versions: SettingsVersion[] }>(
+        "GET",
+        `/settings/history?limit=${limit}`
+      ),
+    rollbackSettings: (version: number, note?: string) =>
+      request<SettingsVersion>("POST", `/settings/rollback/${version}`, note ? { note } : {}),
+    setSecret: (name: string, value: string) =>
+      request<{ name: string; set: boolean }>("PUT", `/settings/secrets/${id(name)}`, { value }),
+    clearSecret: (name: string) =>
+      request<{ name: string; set: boolean }>("DELETE", `/settings/secrets/${id(name)}`),
+    testProvider: (providerId: string) =>
+      request<ConnectionResult>("POST", `/settings/test/provider/${id(providerId)}`),
+    testPublisher: (publisherId: string) =>
+      request<ConnectionResult>("POST", `/settings/test/publisher/${id(publisherId)}`),
+    testSource: (source?: { type: "feed" | "sitemap"; url: string }) =>
+      request<ConnectionResult>("POST", "/settings/test/source", source),
+    testNotification: () => request<ConnectionResult>("POST", "/settings/test/notification"),
     revise: (workflowId: string, feedback: string) =>
       request<{ workflowId: string }>("POST", `/runs/${id(workflowId)}/revise`, {
         feedback,

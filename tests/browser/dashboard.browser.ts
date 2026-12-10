@@ -1,7 +1,8 @@
 // Smoke test of the dashboard in a real browser against a real server (fake provider, markdown
 // publisher in a temporary directory). Needs `npm run build` (the dashboard's dist) and a
 // Chromium for playwright-core: `npx playwright-core install --only-shell chromium`.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -12,6 +13,7 @@ import { buildServer } from "../../apps/server/src/app";
 import { createApplication } from "../../packages/app/src";
 import { loadEnv } from "../../packages/config/src";
 import type { ContentFetcher } from "../../packages/research/src";
+import { agentOf } from "../mocks/routed-provider";
 
 const API_KEY = "browser-smoke-key";
 /** Set to a directory to save screenshots of the views (light and dark) for the docs. */
@@ -282,5 +284,150 @@ describe("topic backlog in a browser", () => {
       application.research!.get(candidateId!).title
     );
     expect(application.research!.get(candidateId!).status).toBe("used");
+  }, 90_000);
+});
+
+describe("configuration in a browser", () => {
+  let dir: string;
+  let browser: Browser;
+  let page: Page;
+  let baseUrl: string;
+  let close: () => Promise<unknown>;
+  let model: Server;
+  let modelUrl: string;
+  const authorizations: string[] = [];
+
+  beforeAll(async () => {
+    dir = mkdtempSync(path.join(tmpdir(), "openblog-browser-settings-"));
+
+    // A local OpenAI-compatible endpoint: replies per agent, "OK" to the connection test.
+    const replyFor = (prompt: string): string => {
+      if (prompt.includes("Reply with the single word OK")) return "OK";
+      const [outline, writer, editor, seo, classification] = replies();
+      return { planner: outline, writer, editor, seo, classification }[agentOf(prompt)]!;
+    };
+    model = createServer((request, response) => {
+      let body = "";
+      request.on("data", (chunk) => (body += chunk));
+      request.on("end", () => {
+        authorizations.push(String(request.headers.authorization ?? ""));
+        const { messages, model: name } = JSON.parse(body) as {
+          messages: Array<{ content: string }>;
+          model: string;
+        };
+        response.setHeader("content-type", "application/json");
+        response.end(
+          JSON.stringify({
+            model: `${name}-served`,
+            choices: [
+              { message: { content: replyFor(messages.map((m) => m.content).join("\n")) } }
+            ],
+            usage: { prompt_tokens: 5, completion_tokens: 5, total_tokens: 10 }
+          })
+        );
+      });
+    });
+    await new Promise<void>((resolve) => model.listen(0, "127.0.0.1", resolve));
+    const modelAddress = model.address();
+    modelUrl = `http://127.0.0.1:${typeof modelAddress === "object" && modelAddress ? modelAddress.port : 0}/v1`;
+
+    // A fresh install: no provider, no credential. Only the test's paths and a lenient gate are set.
+    const environment = {
+      OPENBLOG_OUTPUT_DIR: path.join(dir, "out"),
+      OPENBLOG_MEMORY_DB_PATH: path.join(dir, "memory.db"),
+      OPENBLOG_LOG_LEVEL: "fatal",
+      OPENBLOG_TAXONOMY_CATEGORIES: "News",
+      OPENBLOG_TAXONOMY_TAGS: "alpha",
+      OPENBLOG_QUALITY_MIN_WORDS: "1",
+      OPENBLOG_QUALITY_MIN_H2: "0",
+      OPENBLOG_QUALITY_MIN_OUTLINE_COVERAGE: "0",
+      OPENBLOG_QUALITY_MIN_EDIT_RATIO: "0.0001",
+      OPENBLOG_QUALITY_MAX_ATTEMPTS: "0"
+    };
+    const application = await createApplication(loadEnv(environment), { environment });
+    const app = await buildServer({
+      application,
+      apiKey: API_KEY,
+      dashboardRoot: path.join(__dirname, "../../apps/dashboard/dist")
+    });
+    await app.listen({ host: "127.0.0.1", port: 0 });
+    const address = app.server.address();
+    baseUrl = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+    close = () => app.close();
+
+    browser = await chromium.launch();
+    const browserContext = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+    await browserContext.addInitScript((key) => {
+      window.localStorage.setItem("openblog.apiKey", key);
+    }, API_KEY);
+    page = await browserContext.newPage();
+    page.on("pageerror", (error) => {
+      throw error;
+    });
+    page.on("dialog", (dialog) => void dialog.accept());
+  }, 60_000);
+
+  afterAll(async () => {
+    await browser?.close();
+    await close?.();
+    await new Promise((resolve) => model?.close(resolve));
+    rmSync(dir, { force: true, recursive: true });
+  });
+
+  const setting = (key: string) => page.locator(`[data-setting="${key}"]`);
+
+  it("configures a provider and its key, tests it and produces a draft without .env", async () => {
+    await page.goto(`${baseUrl}/#/settings`);
+    await page.waitForSelector("[data-group=providers]");
+    // Locked by the environment: shown, not editable.
+    expect(await setting("OPENBLOG_QUALITY_MIN_WORDS").locator("input").isDisabled()).toBe(true);
+    expect(await setting("OPENBLOG_PORT").locator("input").isDisabled()).toBe(true);
+
+    // Providers: only the OpenAI-compatible one, at the local endpoint.
+    const providers = setting("OPENBLOG_PROVIDERS");
+    await providers.locator("input[value=openai-compatible]").check();
+    await setting("OPENAI_COMPATIBLE_BASE_URL").locator("input").fill(modelUrl);
+    await setting("OPENAI_COMPATIBLE_MODEL").locator("input").fill("fake-model");
+    await setting("OPENBLOG_PUBLICATION_POLICY").locator("select").selectOption("draft");
+
+    // An invalid value is refused under its field, nothing is stored.
+    await setting("OPENBLOG_TAXONOMY_MAX_TAGS").locator("input").fill("-1");
+    await page.click("[data-action=review]");
+    expect(await page.locator(".diff tbody tr").count()).toBe(5);
+    await page.click("[data-action=save]");
+    await page.waitForSelector('[data-setting="OPENBLOG_TAXONOMY_MAX_TAGS"] .error');
+    await setting("OPENBLOG_TAXONOMY_MAX_TAGS").locator("input").fill("");
+
+    await page.click("[data-action=review]");
+    expect(await page.locator(".diff tbody tr").count()).toBe(4);
+    await page.fill(".save-bar input[name=note]", "first setup");
+    await page.click("[data-action=save]");
+    await page.waitForSelector(".toast >> text=Saved as version 1");
+    await snap(page, "settings");
+
+    // The key: write-only, shown as set afterwards, never echoed back.
+    const credential = setting("OPENAI_COMPATIBLE_API_KEY");
+    await credential.locator("input[type=password]").fill("sk-from-the-dashboard");
+    await credential.locator("button:has-text('Save')").click();
+    await page.waitForSelector('[data-secret-status="OPENAI_COMPATIBLE_API_KEY"]:has-text("set")');
+    expect(await page.content()).not.toContain("sk-from-the-dashboard");
+
+    // Connection test: one tiny prompt with the stored key.
+    await page.click("[data-test=openai-compatible]");
+    const result = page.locator('[data-test-result="openai-compatible"]').first();
+    await result.waitFor();
+    expect(await result.textContent()).toContain("fake-model-served");
+    expect(authorizations.at(-1)).toBe("Bearer sk-from-the-dashboard");
+
+    // History lists the versions with their note and changes.
+    expect(await page.locator("#history").textContent()).toContain("first setup");
+
+    // A run with the configuration just made: the draft lands in the output directory.
+    await page.click("nav a[data-nav=new-run]");
+    await page.fill("input[name=topic]", "Configured from the dashboard");
+    await page.click("button:has-text('Start run')");
+    await page.waitForSelector(".status-line [data-status=awaiting_approval]", { timeout: 20_000 });
+    expect(existsSync(path.join(dir, "out", "a-title.md"))).toBe(true);
+    expect(await page.locator(".steps").textContent()).toContain("fake-model-served");
   }, 90_000);
 });

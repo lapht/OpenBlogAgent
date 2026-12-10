@@ -208,6 +208,45 @@ export class WordPressPublisher implements IPublisher {
     }
   }
 
+  /**
+   * Authenticates with `GET /users/me` and lists one post (read-only): wrong credentials, a site
+   * without the REST API or a user who cannot read drafts fail here, not at publish time.
+   */
+  async checkConnection(): Promise<{ detail: string }> {
+    const base = normalizeWordPressEndpoint(this.config.endpoint);
+    if (!isWordPressRestBase(base)) {
+      throw new WordPressRequestError(
+        "invalid_request",
+        "OPENBLOG_WORDPRESS_ENDPOINT must be the REST API base, ending in /wp-json/wp/v2"
+      );
+    }
+    if (!this.config.username || !this.config.applicationPassword) {
+      throw new WordPressRequestError(
+        "auth_failed",
+        "OPENBLOG_WORDPRESS_USERNAME and OPENBLOG_WORDPRESS_APPLICATION_PASSWORD are required"
+      );
+    }
+    const headers = {
+      Accept: "application/json",
+      Authorization: basicAuthHeader(this.config.username, this.config.applicationPassword)
+    };
+    const me = await wordpressFetch(
+      `${base}/users/me?context=edit`,
+      { method: "GET", headers },
+      this.config.timeoutMs
+    );
+    const user = z
+      .object({ name: z.string().optional(), slug: z.string().optional() })
+      .safeParse(await me.json().catch(() => undefined));
+    await wordpressFetch(
+      `${base}/posts?per_page=1&status=draft&_fields=id`,
+      { method: "GET", headers },
+      this.config.timeoutMs
+    );
+    const name = user.success ? (user.data.name ?? user.data.slug) : undefined;
+    return { detail: `Authenticated${name ? ` as ${name}` : ""}; drafts can be read` };
+  }
+
   /** Read-only lookup used by the duplicate policy; failures are thrown to the caller. */
   async findExisting(article: Pick<PublishArticle, "slug">): Promise<ExistingPost | null> {
     const found = await this.findBySlug(

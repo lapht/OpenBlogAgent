@@ -78,6 +78,16 @@ export class SettingsValidationError extends Error {
     super(`Invalid settings: ${issues.join("; ")}`);
     this.name = "SettingsValidationError";
   }
+
+  /** The issues by setting, for a form that shows each one under its field. */
+  get fields(): Record<string, string> {
+    const fields: Record<string, string> = {};
+    for (const issue of this.issues) {
+      const match = /^([A-Z][A-Z0-9_]*)(?:\.[^\s:]*)?(?:\s*\([^)]*\))?:\s*(.*)$/.exec(issue);
+      if (match && !fields[match[1]!]) fields[match[1]!] = match[2]!;
+    }
+    return fields;
+  }
 }
 
 /**
