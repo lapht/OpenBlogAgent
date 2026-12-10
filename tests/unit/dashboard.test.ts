@@ -9,7 +9,11 @@ import {
   createKeyStore,
   filterCandidates,
   parseBriefFields,
+  changesBody,
+  settingsDiff,
+  sourceLabel,
   topicActions,
+  versionChanges,
   formatCost,
   formatDuration,
   formatRelative,
@@ -90,6 +94,15 @@ describe("dashboard API client", () => {
     await api.enrichTopic("c1");
     await api.generateTopic("c1", { minWords: 500 }, true);
     await api.scheduleStatus();
+    await api.updateSettings({ A: "1", B: null }, "why");
+    await api.rollbackSettings(3);
+    await api.setSecret("OPENROUTER_API_KEY", "sk");
+    await api.clearSecret("OPENROUTER_API_KEY");
+    await api.testProvider("openai-compatible");
+    await api.testPublisher("wordpress");
+    await api.testSource({ type: "feed", url: "https://x.example/feed" });
+    await api.testSource();
+    await api.testNotification();
 
     const calls = fetchMock.mock.calls.map(([url, init]) => [
       (init as RequestInit).method,
@@ -109,7 +122,16 @@ describe("dashboard API client", () => {
       ["POST", "/topics/c1/drop", { droppedBy: "dashboard", reason: "stale" }],
       ["POST", "/topics/c1/enrich", undefined],
       ["POST", "/topics/c1/generate", { minWords: 500, force: true }],
-      ["GET", "/schedule/status", undefined]
+      ["GET", "/schedule/status", undefined],
+      ["PUT", "/settings", { changes: { A: "1", B: null }, note: "why" }],
+      ["POST", "/settings/rollback/3", {}],
+      ["PUT", "/settings/secrets/OPENROUTER_API_KEY", { value: "sk" }],
+      ["DELETE", "/settings/secrets/OPENROUTER_API_KEY", undefined],
+      ["POST", "/settings/test/provider/openai-compatible", undefined],
+      ["POST", "/settings/test/publisher/wordpress", undefined],
+      ["POST", "/settings/test/source", { type: "feed", url: "https://x.example/feed" }],
+      ["POST", "/settings/test/source", undefined],
+      ["POST", "/settings/test/notification", undefined]
     ]);
   });
 
@@ -122,6 +144,18 @@ describe("dashboard API client", () => {
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 429, code: "queue_full", message: "Too many runs" });
+  });
+
+  it("keeps the per-field messages of a refused settings update", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        json({ error: "Invalid", code: "invalid_settings", fields: { A: "too small" } }, 400)
+      );
+    await expect(client(fetchMock).updateSettings({ A: "0" })).rejects.toMatchObject({
+      code: "invalid_settings",
+      fields: { A: "too small" }
+    });
   });
 
   it("reports a server that does not answer as a network error", async () => {
@@ -320,6 +354,56 @@ describe("dashboard state", () => {
     expect(candidateSources(all)).toEqual(["feed", "sitemap"]);
   });
 
+  it("saves only real changes to runtime settings, empty meaning back to the default", () => {
+    const field = (key: string, extra: Record<string, unknown> = {}) =>
+      ({ key, kind: "runtime", locked: false, stored: null, ...extra }) as never;
+    const fields = [
+      field("A", { stored: "1" }),
+      field("B"),
+      field("C", { stored: "x" }),
+      field("LOCKED", { locked: true }),
+      field("BOOT", { kind: "bootstrap" }),
+      field("SECRET", { kind: "credential" })
+    ];
+    const changes = settingsDiff(fields, {
+      A: " 1 ",
+      B: "2",
+      C: "",
+      LOCKED: "9",
+      BOOT: "9",
+      SECRET: "s",
+      UNKNOWN: "1"
+    });
+    expect(changes).toEqual([
+      { key: "B", from: null, to: "2" },
+      { key: "C", from: "x", to: null }
+    ]);
+    expect(changesBody(changes)).toEqual({ B: "2", C: null });
+    expect(settingsDiff(fields, { B: "" })).toEqual([]);
+  });
+
+  it("lists what each stored version changed", () => {
+    const version = (id: number, settings: Record<string, string>) =>
+      ({ id, createdAt: "", author: "dashboard", note: null, settings }) as never;
+    expect(versionChanges(version(2, { A: "2", C: "3" }), version(1, { A: "1", B: "1" }))).toEqual([
+      { key: "A", from: "1", to: "2" },
+      { key: "B", from: "1", to: null },
+      { key: "C", from: null, to: "3" }
+    ]);
+    expect(versionChanges(version(1, { A: "1" }), undefined)).toEqual([
+      { key: "A", from: null, to: "1" }
+    ]);
+  });
+
+  it("labels where a setting comes from", () => {
+    expect(sourceLabel({ kind: "runtime", source: "env", locked: true })).toBe(
+      "set by environment"
+    );
+    expect(sourceLabel({ kind: "runtime", source: "stored", locked: false })).toBe("stored");
+    expect(sourceLabel({ kind: "runtime", source: "default", locked: false })).toBe("default");
+    expect(sourceLabel({ kind: "bootstrap", source: "env", locked: true })).toBe("environment");
+  });
+
   it("formats costs, durations, dates and status tones", () => {
     expect(formatCost(0)).toBe("–");
     expect(formatCost(0.0012)).toBe("$0.0012");
@@ -342,6 +426,7 @@ describe("dashboard state", () => {
     expect(parseRoute("#/runs")).toEqual({ name: "runs" });
     expect(parseRoute("#/runs/new")).toEqual({ name: "new-run" });
     expect(parseRoute("#/topics")).toEqual({ name: "topics" });
+    expect(parseRoute("#/settings")).toEqual({ name: "settings" });
     expect(parseRoute("#/runs/abc%20d")).toEqual({ name: "run", id: "abc d" });
     expect(parseRoute("#/elsewhere")).toEqual({ name: "not-found" });
   });

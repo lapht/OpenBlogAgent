@@ -18,6 +18,7 @@ import {
 import { registerHealthRoute } from "./routes/health";
 import { registerRunRoutes } from "./routes/runs";
 import { registerSecretRoutes } from "./routes/secrets";
+import { registerSettingsRoutes } from "./routes/settings";
 import { registerTopicRoutes } from "./routes/topics";
 import { registerVersionRoute, type VersionPayload } from "./routes/version";
 import { RunQueue } from "./run-queue";
@@ -115,6 +116,9 @@ export const buildServer = async (options?: BuildServerOptions): Promise<Fastify
     );
     await app.register(async (scope) =>
       registerSecretRoutes(scope, { application, apiKey: options?.apiKey })
+    );
+    await app.register(async (scope) =>
+      registerSettingsRoutes(scope, { application, apiKey: options?.apiKey })
     );
   }
 

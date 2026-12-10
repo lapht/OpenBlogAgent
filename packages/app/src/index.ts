@@ -36,6 +36,7 @@ import { createSQLiteMemoryService, type SQLiteMemoryServiceHandle } from "@open
 import { createSourceReader, type ContentFetcher } from "@openblog/research";
 import { createContentFetcherFromConfig } from "./fetcher";
 import { loadPromptOverrides } from "./prompts";
+import { createConnectionTester, type ConnectionTester } from "./connections";
 import { createResearchService, type ResearchService } from "./research";
 import { createSchedulerService, type SchedulerService } from "./scheduler";
 import { createSettingsService, openSecrets, type SettingsService } from "./settings";
@@ -43,6 +44,12 @@ import { loadStaticTaxonomy } from "./taxonomy";
 
 export { loadStaticTaxonomy, type StaticTaxonomy } from "./taxonomy";
 export { createContentFetcherFromConfig } from "./fetcher";
+export {
+  ConnectionTestError,
+  createConnectionTester,
+  type ConnectionResult,
+  type ConnectionTester
+} from "./connections";
 export {
   API_KEY_FILE,
   apiKeyPath,
@@ -64,6 +71,7 @@ export {
   openSecrets,
   openSettings,
   resetSecrets,
+  SettingsVersionNotFoundError,
   type SettingsService,
   type SettingsView
 } from "./settings";
@@ -126,6 +134,8 @@ export interface Application {
   getRun(workflowId: string): Promise<StoredRunDetails | null>;
   /** Brief, stored article and latest quality gate result of a run; null if the id is unknown. */
   getRunArticle(workflowId: string): Promise<StoredRunArticle | null>;
+  /** Connection tests against the active settings; they publish and create nothing (ADR-053). */
+  readonly connections: ConnectionTester;
   /**
    * Marks runs abandoned by a dead process as `interrupted` so `resume` can pick them up.
    * Returns the ids; empty when the store cannot recover runs.
@@ -157,6 +167,7 @@ export interface Application {
 interface Runtime {
   version: number | null;
   workflow: ArticleGenerationWorkflow;
+  connections: ConnectionTester;
   research?: ResearchService;
   scheduler?: SchedulerService;
   info: Application["info"];
@@ -353,6 +364,14 @@ async function buildRuntime(
   return {
     version,
     workflow,
+    connections: createConnectionTester({
+      config,
+      providers: createTextProviders(config),
+      llm: overrides.llm,
+      publishers,
+      fetcher,
+      notifier
+    }),
     research,
     scheduler:
       memoryStore && research
@@ -483,6 +502,9 @@ export async function createApplication(
     },
     get research() {
       return current.research;
+    },
+    get connections() {
+      return current.connections;
     },
     get scheduler() {
       return current.scheduler;

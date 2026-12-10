@@ -8,7 +8,7 @@ export const registerErrorHandler = (app: FastifyInstance): void => {
       void reply
         .headers(error.headers)
         .status(error.statusCode)
-        .send({ error: error.message, code: error.code });
+        .send({ ...error.details, error: error.message, code: error.code });
       return;
     }
 

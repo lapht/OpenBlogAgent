@@ -17,6 +17,11 @@ export interface RunNotification {
 /** Tells a person that a run needs them. Never throws into the run: failures are logged inside. */
 export interface Notifier {
   notify(notification: RunNotification): Promise<void>;
+  /**
+   * Sends one test message, whatever the configured events, and reports the outcome instead of
+   * only logging it (the configuration's connection test). Optional.
+   */
+  test?(): Promise<{ detail: string }>;
 }
 
 export type WebhookFormat = "generic" | "slack" | "discord";
@@ -121,7 +126,8 @@ export function createWebhookNotifier(options: WebhookNotifierOptions): Notifier
   const maxAttempts = Math.max(1, options.maxAttempts ?? 3);
   const baseDelayMs = options.baseDelayMs ?? 500;
   const logger = options.logger ?? defaultLogger;
-  const send = options.fetch ?? fetch;
+  // Looked up per call, so a fetch replaced after start-up (tests, instrumentation) is used.
+  const send: typeof fetch = options.fetch ?? ((input, init) => fetch(input, init));
   const sleep =
     options.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const clock = options.clock ?? (() => new Date());
@@ -170,6 +176,26 @@ export function createWebhookNotifier(options: WebhookNotifierOptions): Notifier
   }
 
   return {
+    async test() {
+      const text = "OpenBlogAgent test notification: the webhook works.";
+      const payload =
+        format === "slack"
+          ? { text }
+          : format === "discord"
+            ? { content: text }
+            : {
+                source: "openblog",
+                event: "test",
+                message: text,
+                occurredAt: clock().toISOString()
+              };
+      const result = await attempt(JSON.stringify(payload));
+      if (!result.ok) {
+        throw new Error(`The webhook at ${host} did not accept the test message: ${result.reason}`);
+      }
+      logger.info("Test notification sent", { host });
+      return { detail: `Delivered to ${host} (${format} format)` };
+    },
     async notify(notification) {
       if (!events.has(notification.event)) {
         return;

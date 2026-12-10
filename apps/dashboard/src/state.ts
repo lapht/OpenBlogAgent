@@ -7,6 +7,8 @@ import type {
   CandidateStatus,
   RunArticle,
   RunSummary,
+  SettingField,
+  SettingsVersion,
   StartRunBody
 } from "./api.js";
 
@@ -339,11 +341,62 @@ export function createKeyStore(storage: KeyStorage | undefined) {
   };
 }
 
+export interface SettingChange {
+  key: string;
+  /** What is stored now (null: nothing stored, the default or the environment applies). */
+  from: string | null;
+  /** What will be stored (null: remove the stored value). */
+  to: string | null;
+}
+
+/**
+ * The changes a save would write: edits that differ from what is stored. An empty edit removes
+ * the stored value. Locked, bootstrap and credential fields are never part of a save.
+ */
+export function settingsDiff(
+  fields: SettingField[],
+  edits: Record<string, string>
+): SettingChange[] {
+  const byKey = new Map(fields.map((field) => [field.key, field]));
+  const changes: SettingChange[] = [];
+  for (const [key, raw] of Object.entries(edits)) {
+    const field = byKey.get(key);
+    if (!field || field.locked || field.kind !== "runtime") continue;
+    const to = raw.trim() === "" ? null : raw.trim();
+    if (to !== field.stored) changes.push({ key, from: field.stored, to });
+  }
+  return changes.sort((a, b) => a.key.localeCompare(b.key));
+}
+
+/** The request body of a save: each change, `null` for a removal. */
+export const changesBody = (changes: SettingChange[]): Record<string, string | null> =>
+  Object.fromEntries(changes.map((change) => [change.key, change.to]));
+
+/** What one stored version changed compared with the one before it (oldest has no previous). */
+export function versionChanges(
+  version: SettingsVersion,
+  previous: SettingsVersion | undefined
+): SettingChange[] {
+  const before = previous?.settings ?? {};
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(version.settings)])].sort();
+  return keys
+    .filter((key) => before[key] !== version.settings[key])
+    .map((key) => ({ key, from: before[key] ?? null, to: version.settings[key] ?? null }));
+}
+
+/** A setting's source in words, for the badge next to it. */
+export function sourceLabel(field: Pick<SettingField, "kind" | "source" | "locked">): string {
+  if (field.kind === "bootstrap") return field.source === "env" ? "environment" : "default";
+  if (field.locked) return "set by environment";
+  return field.source === "stored" ? "stored" : field.source === "env" ? "environment" : "default";
+}
+
 export type Route =
   | { name: "runs" }
   | { name: "new-run" }
   | { name: "run"; id: string }
   | { name: "topics" }
+  | { name: "settings" }
   | { name: "not-found" };
 
 /** Hash routes, so the server serves one page and any address reloads to the same view. */
@@ -352,6 +405,7 @@ export function parseRoute(hash: string): Route {
   if (path === "/" || path === "/runs") return { name: "runs" };
   if (path === "/runs/new") return { name: "new-run" };
   if (path === "/topics") return { name: "topics" };
+  if (path === "/settings") return { name: "settings" };
   const run = /^\/runs\/([^/]+)$/.exec(path);
   if (run) return { name: "run", id: decodeURIComponent(run[1]!) };
   return { name: "not-found" };

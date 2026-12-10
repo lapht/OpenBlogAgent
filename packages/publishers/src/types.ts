@@ -65,6 +65,11 @@ export interface IPublisher {
   publish(article: PublishArticle): Promise<PublishResult>;
   /** Looks the article's slug up on the target without writing. Optional. */
   findExisting?(article: Pick<PublishArticle, "slug">): Promise<ExistingPost | null>;
+  /**
+   * Checks that the target is reachable with the configured credentials, creating and changing
+   * nothing on it. Resolves with what was checked; throws with the reason otherwise. Optional.
+   */
+  checkConnection?(): Promise<{ detail: string }>;
 }
 
 export interface PublisherManagerConfig {

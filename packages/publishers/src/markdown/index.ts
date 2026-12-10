@@ -1,4 +1,4 @@
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { stringify } from "yaml";
@@ -50,6 +50,16 @@ export class MarkdownPublisher implements IPublisher {
     public readonly config: MarkdownPublisherConfig,
     private readonly logger: ILogger
   ) {}
+
+  /** Creates the output directory if needed and writes, then removes, a probe file in it. */
+  async checkConnection(): Promise<{ detail: string }> {
+    const dir = path.resolve(this.config.outputDir);
+    await mkdir(dir, { recursive: true });
+    const probe = path.join(dir, `.openblog-write-check-${process.pid}-${Date.now()}`);
+    await writeFile(probe, "");
+    await unlink(probe);
+    return { detail: `Writable: ${dir}` };
+  }
 
   /** The file a publish would create, unless overwriting is enabled (then nothing is "taken"). */
   async findExisting(article: Pick<PublishArticle, "slug">): Promise<ExistingPost | null> {

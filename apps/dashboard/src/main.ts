@@ -5,6 +5,7 @@ import { createKeyStore, parseRoute, type KeyStorage } from "./state.js";
 import { renderNewRun } from "./views/new-run.js";
 import { renderRun } from "./views/run.js";
 import { renderRuns } from "./views/runs.js";
+import { renderSettings } from "./views/settings.js";
 import { renderSetup } from "./views/setup.js";
 import { renderTopics } from "./views/topics.js";
 
@@ -89,6 +90,9 @@ async function render(): Promise<void> {
       break;
     case "topics":
       renderTopics(main, context);
+      break;
+    case "settings":
+      renderSettings(main, context);
       break;
     default:
       replaceChildren(
