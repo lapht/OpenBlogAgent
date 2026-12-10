@@ -31,6 +31,8 @@ export const envSchema = z.object({
   OPENBLOG_ALLOWED_HOSTS: optionalString(),
   /** Directory for files the application keeps beside the database (the generated API key). Default: the database's directory. */
   OPENBLOG_DATA_DIR: optionalString(),
+  /** Key (base64, 32 bytes) that encrypts stored credentials. Unset: `secret.key` in the data directory, generated once. */
+  OPENBLOG_SECRETS_KEY: optionalString(), // secret
   OPENBLOG_LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
   /** Human-readable log output (pino-pretty) instead of JSON lines; for development. */
   OPENBLOG_LOG_PRETTY: envBoolean(false),
@@ -266,6 +268,7 @@ export const allowedHostNames = (config: Pick<EnvSchema, "OPENBLOG_ALLOWED_HOSTS
 export const SECRET_ENV_KEYS = [
   "OPENROUTER_API_KEY",
   "OPENBLOG_API_KEY",
+  "OPENBLOG_SECRETS_KEY",
   "OPENBLOG_GHOST_ADMIN_API_KEY",
   "OPENBLOG_NOTIFY_WEBHOOK_URL",
   "OPENBLOG_WORDPRESS_APPLICATION_PASSWORD"

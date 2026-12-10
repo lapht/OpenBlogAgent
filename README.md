@@ -101,6 +101,7 @@ To build the image from source: `OPENBLOG_IMAGE=openblogagent:local docker compo
 - `GET /version`
 - `GET /openapi.json`
 - `GET /setup/api-key` (once, from the same machine, after the server generated its key)
+- `GET /settings/secrets`, `PUT /settings/secrets/{name}`, `DELETE /settings/secrets/{name}` (write-only credentials; need the API key)
 - `POST /runs`, `GET /runs`, `GET /runs/{id}`, `POST /runs/{id}/resume`, `POST /runs/{id}/approve`, `POST /runs/{id}/reject`, `POST /runs/{id}/revise` (need the API key; see [Operations](docs/operations.md#http-api))
 
 The server listens on `127.0.0.1` and answers only loopback host names by default; without `OPENBLOG_API_KEY` it generates a key on its first start and prints it once ([local-first protection](docs/operations.md#local-first-protection)).

@@ -34,7 +34,7 @@ import { createContentFetcherFromConfig } from "./fetcher";
 import { loadPromptOverrides } from "./prompts";
 import { createResearchService, type ResearchService } from "./research";
 import { createSchedulerService, type SchedulerService } from "./scheduler";
-import { createSettingsService, type SettingsService } from "./settings";
+import { createSettingsService, openSecrets, type SettingsService } from "./settings";
 import { loadStaticTaxonomy } from "./taxonomy";
 
 export { loadStaticTaxonomy, type StaticTaxonomy } from "./taxonomy";
@@ -47,9 +47,19 @@ export {
   rotateApiKey,
   type ResolvedApiKey
 } from "./api-key";
+export { parseSecretsKey, SecretsKeyError } from "@openblog/storage";
+export {
+  loadSecretsKey,
+  SECRETS_KEY_FILE,
+  secretsKeyPath,
+  type SecretStatus,
+  type SecretsService
+} from "./secrets";
 export {
   createSettingsService,
+  openSecrets,
   openSettings,
+  resetSecrets,
   type SettingsService,
   type SettingsView
 } from "./settings";
@@ -379,10 +389,21 @@ export async function createApplication(
   const memory = overrides.memory ?? memoryStore?.memoryService;
   const context: RuntimeContext = { overrides, logger, memory, memoryStore };
 
-  const settings =
-    memoryStore && overrides.environment
-      ? createSettingsService({ store: memoryStore.settings, environment: overrides.environment })
-      : undefined;
+  let settings: SettingsService | undefined;
+  try {
+    settings =
+      memoryStore && overrides.environment
+        ? createSettingsService({
+            store: memoryStore.settings,
+            environment: overrides.environment,
+            // A missing or wrong secrets key stops the application here, not in a run.
+            secrets: openSecrets(config, memoryStore.secrets, overrides.environment)
+          })
+        : undefined;
+  } catch (error) {
+    await memoryStore?.disconnect();
+    throw error;
+  }
 
   // One runtime per settings version in use; version null is the configuration given.
   const runtimes = new Map<number | null, Promise<Runtime>>();

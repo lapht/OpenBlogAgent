@@ -49,7 +49,12 @@ const SECRET_KEYS = [
   "webhookUrl",
   "OPENBLOG_NOTIFY_WEBHOOK_URL",
   "OPENROUTER_API_KEY",
-  "OPENBLOG_WORDPRESS_APPLICATION_PASSWORD"
+  "OPENBLOG_WORDPRESS_APPLICATION_PASSWORD",
+  "OPENBLOG_GHOST_ADMIN_API_KEY",
+  "OPENBLOG_API_KEY",
+  "OPENBLOG_SECRETS_KEY",
+  "secretValue",
+  "ciphertext"
 ];
 
 /** Secret-bearing keys at the top level and up to two levels down. Request headers are never logged. */

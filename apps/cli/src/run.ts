@@ -15,7 +15,7 @@ import { OPENBLOG_VERSION } from "@openblog/shared";
 import { articleBriefSchema, formatBriefIssues } from "@openblog/types";
 
 import { HELP, parseCommand, UsageError, type ParsedCommand } from "./args";
-import { runConfigCommand } from "./config-command";
+import { readProcessStdin, runConfigCommand, runSecretsCommand } from "./config-command";
 import { createDryRunPublisher, prepareDryRunWorkspace, type DryRunWorkspace } from "./dry-run";
 import {
   EXIT,
@@ -43,6 +43,8 @@ export interface RunCliOptions {
   /** Where results go; defaults to the process streams. */
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
+  /** Reads a piped value (`secrets set NAME` without a value); defaults to the process stdin. */
+  readStdin?: () => Promise<string>;
 }
 
 /** Who is running the command, recorded as the approver. */
@@ -108,6 +110,15 @@ export async function runCli(options: RunCliOptions = {}): Promise<number> {
 
     if (command.name === "config") {
       return await runConfigCommand(command, config, environment, emit);
+    }
+    if (command.name === "secrets") {
+      return await runSecretsCommand(
+        command,
+        config,
+        environment,
+        emit,
+        options.readStdin ?? readProcessStdin
+      );
     }
 
     if (flags.dryRun && command.name !== "list" && command.name !== "topics") {

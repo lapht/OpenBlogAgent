@@ -18,13 +18,14 @@ export const BOOTSTRAP_KEYS = [
   "OPENBLOG_LOG_PRETTY",
   "OPENBLOG_MEMORY_DB_PATH",
   "OPENBLOG_API_KEY",
+  "OPENBLOG_SECRETS_KEY",
   "OPENBLOG_CORS_ORIGINS",
   "OPENBLOG_API_CONCURRENCY",
   "OPENBLOG_API_QUEUE_SIZE",
   "OPENBLOG_RUN_STALE_AFTER_MINUTES"
 ] as const satisfies readonly SettingKey[];
 
-/** Credentials: environment only for now; they are never part of a stored settings version. */
+/** Credentials: from the environment or the encrypted store (ADR-049), never in a settings version. */
 export const CREDENTIAL_KEYS = SECRET_ENV_KEYS.filter(
   (key) => !(BOOTSTRAP_KEYS as readonly string[]).includes(key)
 ) as Exclude<(typeof SECRET_ENV_KEYS)[number], (typeof BOOTSTRAP_KEYS)[number]>[];
@@ -85,7 +86,9 @@ export class SettingsValidationError extends Error {
  */
 export function resolveSettings(
   environment: EnvironmentSource,
-  stored: StoredSettings = {}
+  stored: StoredSettings = {},
+  /** Decrypted stored credentials; only credential keys are read from it. */
+  secrets: Partial<Record<string, string>> = {}
 ): ResolvedSettings {
   const input: Record<string, string> = {};
   const sources = new Map<SettingKey, SettingSource>();
@@ -98,12 +101,16 @@ export function resolveSettings(
     } else if (settingKind(key) === "runtime" && isSet(fromStore)) {
       input[key] = fromStore;
       sources.set(key, "stored");
+    } else if (settingKind(key) === "credential" && isSet(secrets[key])) {
+      input[key] = secrets[key]!;
+      sources.set(key, "stored");
     } else {
       sources.set(key, "default");
     }
   }
   const parsed = envSchema.safeParse(input);
   if (!parsed.success) {
+    // Messages name the key and the rule; Zod's messages for these fields never echo a value.
     throw new SettingsValidationError(
       parsed.error.issues.map(
         (issue) =>
@@ -111,7 +118,7 @@ export function resolveSettings(
       )
     );
   }
-  const secrets = new Set<string>(SECRET_ENV_KEYS);
+  const secretKeys = new Set<string>(SECRET_ENV_KEYS);
   return {
     config: parsed.data,
     fields: (Object.keys(envSchema.shape) as SettingKey[]).map((key) => ({
@@ -119,8 +126,8 @@ export function resolveSettings(
       kind: settingKind(key)!,
       source: sources.get(key)!,
       locked: sources.get(key) === "env",
-      value: secrets.has(key) ? undefined : parsed.data[key],
-      secret: secrets.has(key)
+      value: secretKeys.has(key) ? undefined : parsed.data[key],
+      secret: secretKeys.has(key)
     }))
   };
 }
