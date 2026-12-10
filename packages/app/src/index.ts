@@ -38,6 +38,14 @@ import { loadStaticTaxonomy } from "./taxonomy";
 export { loadStaticTaxonomy, type StaticTaxonomy } from "./taxonomy";
 export { createContentFetcherFromConfig } from "./fetcher";
 export {
+  API_KEY_FILE,
+  apiKeyPath,
+  createApiKeySource,
+  resolveApiKey,
+  rotateApiKey,
+  type ResolvedApiKey
+} from "./api-key";
+export {
   createResearchService,
   loadResearchSources,
   type CollectedCandidate,

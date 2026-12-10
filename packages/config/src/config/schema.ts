@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { languageCodeSchema, NOTIFY_EVENTS } from "@openblog/types";
 import { z } from "zod";
 
@@ -23,6 +25,12 @@ export const envSchema = z.object({
   OPENBLOG_APP_NAME: z.string().min(1).default("OpenBlogAgent"),
   OPENBLOG_ENV: z.enum(["development", "test", "production"]).default("development"),
   OPENBLOG_PORT: z.coerce.number().int().positive().default(3000),
+  /** Address the server listens on. Loopback by default: other machines cannot reach it (ADR-047). */
+  OPENBLOG_HOST: z.string().trim().min(1).default("127.0.0.1"),
+  /** Comma-separated extra `Host` names the server answers (besides localhost, 127.0.0.1 and ::1). */
+  OPENBLOG_ALLOWED_HOSTS: optionalString(),
+  /** Directory for files the application keeps beside the database (the generated API key). Default: the database's directory. */
+  OPENBLOG_DATA_DIR: optionalString(),
   OPENBLOG_LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
   /** Human-readable log output (pino-pretty) instead of JSON lines; for development. */
   OPENBLOG_LOG_PRETTY: envBoolean(false),
@@ -225,6 +233,34 @@ export const envSchema = z.object({
 });
 
 export type EnvSchema = z.infer<typeof envSchema>;
+
+/** Default SQLite file when `OPENBLOG_MEMORY_DB_PATH` is unset (relative to the working directory). */
+export const DEFAULT_MEMORY_DB_PATH = "data/openblog-memory.db";
+
+/** `OPENBLOG_DATA_DIR`, else the directory of the database, as an absolute path. */
+export const resolveDataDir = (
+  config: Pick<EnvSchema, "OPENBLOG_DATA_DIR" | "OPENBLOG_MEMORY_DB_PATH">
+): string =>
+  path.resolve(
+    config.OPENBLOG_DATA_DIR ??
+      path.dirname(config.OPENBLOG_MEMORY_DB_PATH ?? DEFAULT_MEMORY_DB_PATH)
+  );
+
+/** The `Host` names the server answers: loopback names plus `OPENBLOG_ALLOWED_HOSTS`. */
+export const allowedHostNames = (config: Pick<EnvSchema, "OPENBLOG_ALLOWED_HOSTS">): string[] => [
+  "localhost",
+  "127.0.0.1",
+  "::1",
+  ...(config.OPENBLOG_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((host) =>
+      host
+        .trim()
+        .toLowerCase()
+        .replace(/^\[|\]$/g, "")
+    )
+    .filter(Boolean)
+];
 
 /** Variables holding credentials. Their values must never be logged or echoed. */
 export const SECRET_ENV_KEYS = [

@@ -1,5 +1,5 @@
-import { createApplication } from "@openblog/app";
-import { loadEnv } from "@openblog/config";
+import { createApiKeySource, createApplication, resolveApiKey } from "@openblog/app";
+import { allowedHostNames, loadEnv } from "@openblog/config";
 import { logger } from "@openblog/logger";
 import { OPENBLOG_VERSION } from "@openblog/shared";
 
@@ -7,6 +7,17 @@ import { buildServer } from "./app";
 
 const bootstrap = async (): Promise<void> => {
   const env = loadEnv();
+  // OPENBLOG_API_KEY wins; else the key in the data directory, generated on the first start.
+  const apiKey = resolveApiKey(env);
+  if (apiKey.source === "generated") {
+    // The only time the key is printed, on stderr and outside the JSON log (ADR-047).
+    process.stderr.write(
+      `\nOpenBlogAgent generated an API key (stored in ${apiKey.path}, mode 0600):\n\n  ${apiKey.key}\n\n` +
+        'Send it as "Authorization: Bearer <key>". Rotate it with `openblog api-key rotate`.\n\n'
+    );
+  }
+  logger.info("API key ready", { source: apiKey.source, path: apiKey.path });
+
   // The same wiring the CLI uses, so a run over HTTP behaves like one from the command line.
   const application = await createApplication(env);
 
@@ -16,7 +27,9 @@ const bootstrap = async (): Promise<void> => {
 
   const app = await buildServer({
     application,
-    apiKey: env.OPENBLOG_API_KEY,
+    apiKey: createApiKeySource(apiKey),
+    firstRunApiKey: apiKey.source === "generated" ? apiKey.key : undefined,
+    allowedHosts: allowedHostNames(env),
     corsOrigins: env.OPENBLOG_CORS_ORIGINS?.split(",")
       .map((origin) => origin.trim())
       .filter(Boolean),
@@ -32,7 +45,7 @@ const bootstrap = async (): Promise<void> => {
   }
 
   await app.listen({
-    host: "0.0.0.0",
+    host: env.OPENBLOG_HOST,
     port: env.OPENBLOG_PORT
   });
 };

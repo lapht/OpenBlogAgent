@@ -17,14 +17,20 @@ function presentedKey(request: FastifyRequest): string | undefined {
   return typeof apiKey === "string" ? apiKey : undefined;
 }
 
+/** A fixed key, or a function returning the current one (a rotated key file). */
+export type ApiKeyOption = string | (() => string | undefined) | undefined;
+
 /**
  * Builds the hook that guards the run endpoints. Without a configured key every request is
  * refused (503) rather than served open: these endpoints spend money and publish.
  */
-export function createApiKeyGuard(apiKey: string | undefined) {
-  const expected = apiKey ? digest(apiKey) : undefined;
+export function createApiKeyGuard(apiKey: ApiKeyOption) {
+  const read = typeof apiKey === "function" ? apiKey : () => apiKey;
 
   return async (request: FastifyRequest): Promise<void> => {
+    // Read per request so a rotated key file takes effect without a restart.
+    const key = read();
+    const expected = key ? digest(key) : undefined;
     if (!expected) {
       throw new ApiError(503, "api_disabled", "The API is disabled: OPENBLOG_API_KEY is not set");
     }

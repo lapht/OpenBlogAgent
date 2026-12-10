@@ -19,7 +19,8 @@ export const COMMANDS = [
   "list",
   "research",
   "topics",
-  "schedule"
+  "schedule",
+  "api-key"
 ] as const;
 export type CommandName = (typeof COMMANDS)[number];
 
@@ -58,6 +59,7 @@ export type ParsedCommand =
   | { name: "list"; options: CliOptions }
   | { name: "research"; action: "collect"; options: CliOptions }
   | { name: "schedule"; action: "run-once"; options: CliOptions }
+  | { name: "api-key"; action: "rotate"; options: CliOptions }
   | { name: "topics"; action: "list"; status?: CandidateStatusFlag; options: CliOptions }
   | { name: "topics"; action: "accept"; id: string; brief?: CandidateBrief; options: CliOptions }
   | { name: "topics"; action: "drop"; id: string; reason?: string; options: CliOptions }
@@ -94,6 +96,7 @@ Commands:
   topics accept <id>   Approve a candidate for generation (brief options store a brief with it)
   topics drop <id>     Drop a candidate (--reason "why")
   topics generate <id> Generate an article from a candidate (brief options override the stored brief)
+  api-key rotate       Replace the server's generated API key (not one set by OPENBLOG_API_KEY)
   schedule run-once    Do the next unit of work for cron: pick the best accepted candidate and run it (--collect first)
 
 Options:
@@ -282,6 +285,12 @@ export function parseCommand(argv: string[]): ParsedCommand {
         throw new UsageError("schedule takes one subcommand: run-once");
       }
       return { name: "schedule", action: "run-once", options };
+    }
+    case "api-key": {
+      if (rest.length !== 1 || rest[0] !== "rotate") {
+        throw new UsageError("api-key takes one subcommand: rotate");
+      }
+      return { name: "api-key", action: "rotate", options };
     }
     case "topics": {
       const [action, ...args] = rest;

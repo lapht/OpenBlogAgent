@@ -18,6 +18,7 @@ Booleans accept only `true` or `false`. An empty value (`FOO=`) counts as unset.
 | `OPENBLOG_LOG_LEVEL`      | `info`                    | `fatal`, `error`, `warn`, `info`, `debug` or `trace`                              |
 | `OPENBLOG_LOG_PRETTY`     | `false`                   | Human-readable logs (pino-pretty) instead of JSON lines; logs always go to stderr |
 | `OPENBLOG_MEMORY_DB_PATH` | `data/openblog-memory.db` | SQLite file holding runs, steps and articles; see [Operations](operations.md)     |
+| `OPENBLOG_DATA_DIR`       | the database's directory  | Files kept beside the database: the generated API key (`api-key`, mode `0600`)    |
 
 ## LLM providers
 
@@ -197,11 +198,16 @@ The files are checked when the application is created (every CLI command and the
 
 ## HTTP API
 
-`apps/server` serves the run endpoints described in [Operations](operations.md#http-api). They are disabled (503) until `OPENBLOG_API_KEY` is set.
+`apps/server` serves the run endpoints described in [Operations](operations.md#http-api). It is local-first (ADR-047): it listens on loopback, answers only loopback `Host` names unless told otherwise, and every endpoint that changes state needs the API key in a header. Without `OPENBLOG_API_KEY` the server generates a key on its first start and keeps it in `OPENBLOG_DATA_DIR`.
+
+| Variable                 | Default     | Purpose                                                                                                                 |
+| ------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `OPENBLOG_HOST`          | `127.0.0.1` | Address the server listens on; `0.0.0.0` (set in the Docker image) listens on every interface                           |
+| `OPENBLOG_ALLOWED_HOSTS` | none        | Comma-separated `Host` names answered besides `localhost`, `127.0.0.1` and `::1`; any other gets `421 host_not_allowed` |
 
 | Variable                   | Default | Purpose                                                                                |
 | -------------------------- | ------- | -------------------------------------------------------------------------------------- |
-| `OPENBLOG_API_KEY`         | none    | Secret every run request must present; without it the run endpoints answer 503         |
+| `OPENBLOG_API_KEY`         | none    | Secret every run request must present; unset: the key generated in `OPENBLOG_DATA_DIR` |
 | `OPENBLOG_CORS_ORIGINS`    | none    | Comma-separated browser origins allowed to call the server; none means no CORS headers |
 | `OPENBLOG_API_CONCURRENCY` | `1`     | Runs executed at the same time                                                         |
 | `OPENBLOG_API_QUEUE_SIZE`  | `10`    | Runs allowed to wait for a free slot; more requests get 429                            |
