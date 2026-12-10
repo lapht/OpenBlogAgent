@@ -103,6 +103,13 @@ jobs:
           key="$($COMPOSE exec -T server cat /app/data/api-key)"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:3000/runs)" = "401"
           curl -fsS -H "Authorization: Bearer $key" http://127.0.0.1:3000/runs > /dev/null
+          # Encrypted credentials (ADR-049): secret.key 0600 in the volume, no plaintext in the database.
+          printf %s 'ci-plaintext-credential-42' | $COMPOSE run --rm -T openblog secrets set OPENROUTER_API_KEY > /dev/null
+          test "$($COMPOSE exec -T server stat -c %a /app/data/secret.key)" = "600"
+          if $COMPOSE exec -T server sh -c 'cat /app/data/openblog-memory.db*' | grep -aq 'ci-plaintext-credential-42'; then
+            echo "plaintext credential found in the database"; exit 1
+          fi
+          curl -fsS -H "Authorization: Bearer $key" http://127.0.0.1:3000/settings/secrets | jq -e '.secrets[] | select(.name == "OPENROUTER_API_KEY") | .set'
           # "Upgrade": a different image id under the same tag, then recreate the container.
           printf 'FROM openblogagent:ci\nLABEL upgrade=true\n' | docker build -t openblogagent:ci -
           $COMPOSE up -d --wait --force-recreate server
