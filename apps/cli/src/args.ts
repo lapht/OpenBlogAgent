@@ -49,6 +49,7 @@ export type CandidateStatusFlag = (typeof CANDIDATE_STATUS_FLAGS)[number];
 
 export type ParsedCommand =
   | { name: "help"; options: CliOptions }
+  | { name: "version"; options: CliOptions }
   | { name: "generate"; topic: string; brief: ArticleBrief; options: CliOptions }
   | { name: "resume"; workflowId: string; options: CliOptions }
   | { name: "approve"; workflowId: string; options: CliOptions }
@@ -121,6 +122,7 @@ Brief options (generate, topics accept and topics generate; each overrides the s
   --notes <text>       Editorial notes for the writers
   --source <url>       Ground the article in this page and list it as a reference (repeatable, up to 5)
   -h, --help           Show this help
+  -v, --version        Print the version
 
 Exit codes:
   0   ok (published, or stored and waiting for approval)
@@ -146,6 +148,7 @@ export function parseCommand(argv: string[]): ParsedCommand {
         force: { type: "boolean" },
         json: { type: "boolean" },
         help: { type: "boolean", short: "h" },
+        version: { type: "boolean", short: "v" },
         publisher: { type: "string" },
         override: { type: "string" },
         reason: { type: "string" },
@@ -186,6 +189,9 @@ export function parseCommand(argv: string[]): ParsedCommand {
 
   if (values.help) {
     return { name: "help", options };
+  }
+  if (values.version) {
+    return { name: "version", options };
   }
 
   const [name, ...rest] = positionals;

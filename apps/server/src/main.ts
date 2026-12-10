@@ -1,6 +1,7 @@
 import { createApplication } from "@openblog/app";
 import { loadEnv } from "@openblog/config";
 import { logger } from "@openblog/logger";
+import { OPENBLOG_VERSION } from "@openblog/shared";
 
 import { buildServer } from "./app";
 
@@ -22,7 +23,7 @@ const bootstrap = async (): Promise<void> => {
     queue: { concurrency: env.OPENBLOG_API_CONCURRENCY, maxQueued: env.OPENBLOG_API_QUEUE_SIZE },
     version: {
       name: env.OPENBLOG_APP_NAME,
-      version: process.env.npm_package_version ?? "0.1.0"
+      version: OPENBLOG_VERSION
     }
   });
 

@@ -10,6 +10,7 @@ import {
   type ResearchService
 } from "@openblog/app";
 import { logger } from "@openblog/logger";
+import { OPENBLOG_VERSION } from "@openblog/shared";
 import { articleBriefSchema, formatBriefIssues } from "@openblog/types";
 
 import { HELP, parseCommand, UsageError, type ParsedCommand } from "./args";
@@ -77,6 +78,10 @@ export async function runCli(options: RunCliOptions = {}): Promise<number> {
 
   if (command.name === "help") {
     stdout(HELP);
+    return EXIT.ok;
+  }
+  if (command.name === "version") {
+    stdout(command.options.json ? JSON.stringify({ version: OPENBLOG_VERSION }) : OPENBLOG_VERSION);
     return EXIT.ok;
   }
 

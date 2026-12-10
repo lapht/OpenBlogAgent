@@ -27,7 +27,9 @@
     "test:coverage": "vitest run --coverage",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "check:deps": "node scripts/check-deps.mjs",
-    "check:docs": "node scripts/check-docs.mjs"
+    "check:docs": "node scripts/check-docs.mjs",
+    "check:version": "node scripts/version.mjs check",
+    "version:set": "node scripts/version.mjs set"
   },
   "lint-staged": {
     "*.{ts,tsx,js,json,md,yml,yaml}": [

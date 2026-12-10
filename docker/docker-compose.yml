@@ -1,44 +1,59 @@
-# One-shot CLI runner: `docker compose -f docker/docker-compose.yml run --rm openblog "My topic"`.
-# `up` just prints the CLI's reply and exits, so the restart policy is "no" on purpose.
+# Every service runs the same image: the published one by default (ghcr.io/lapht/openblogagent),
+# or a local build with `OPENBLOG_IMAGE=openblogagent:local docker compose -f docker/docker-compose.yml build`.
+# Pin a version with OPENBLOG_IMAGE=ghcr.io/lapht/openblogagent:0.3.0; upgrading is `pull` then `up -d`,
+# the named volumes keep the database and the articles (docs/operations.md#upgrade).
+x-openblog: &openblog
+  image: ${OPENBLOG_IMAGE:-ghcr.io/lapht/openblogagent:latest}
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  env_file:
+    - path: ../.env
+      required: false
+  environment:
+    # Ollama runs on the host, not inside the container.
+    OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - openblog-data:/app/data
+    - openblog-output:/app/output
+
 services:
+  # One-shot CLI runner: `docker compose -f docker/docker-compose.yml run --rm openblog generate "My topic"`.
+  # `up` just prints the CLI's help and exits, so the restart policy is "no" on purpose.
   openblog:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile
-    image: openblogagent:local
-    env_file:
-      - path: ../.env
-        required: false
-    environment:
-      # Ollama runs on the host, not inside the container.
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    volumes:
-      - openblog-data:/app/data
-      - openblog-output:/app/output
+    <<: *openblog
     restart: "no"
+
+  # The HTTP API (and the dashboard, when it lands). Published on 127.0.0.1 only: reachable from
+  # this machine, not from the network. Change OPENBLOG_PUBLISH_ADDRESS only on purpose.
+  # Start it with `docker compose -f docker/docker-compose.yml --profile server up -d server`.
+  server:
+    <<: *openblog
+    profiles: ["server"]
+    command: ["server"]
+    ports:
+      - "${OPENBLOG_PUBLISH_ADDRESS:-127.0.0.1}:${OPENBLOG_PUBLISH_PORT:-3000}:3000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    restart: unless-stopped
 
   # The automatic pipeline: every OPENBLOG_SCHEDULE_INTERVAL_SECONDS (default 3600) it reads the research
   # sources and starts a run from the best accepted topic, within the OPENBLOG_SCHEDULE_* limits.
   # Start it with `docker compose -f docker/docker-compose.yml --profile scheduler up -d scheduler`.
   # The lock in the shared database keeps two calls from starting two runs; exit codes 10-12 are normal.
   scheduler:
+    <<: *openblog
     profiles: ["scheduler"]
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile
-    image: openblogagent:local
-    env_file:
-      - path: ../.env
-        required: false
-    environment:
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    volumes:
-      - openblog-data:/app/data
-      - openblog-output:/app/output
     entrypoint:
       - sh
       - -c

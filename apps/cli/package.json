@@ -1,6 +1,6 @@
 {
   "name": "@openblog/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -10,6 +10,7 @@
     "@openblog/graph": "*",
     "@openblog/logger": "*",
     "@openblog/publishers": "*",
+    "@openblog/shared": "*",
     "@openblog/types": "*",
     "yaml": "^2.9.0"
   },

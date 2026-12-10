@@ -1,0 +1,132 @@
+name: Release
+
+# A `v*` tag (v0.3.0, v0.3.1-rc.1) runs the CI checks, verifies that the tag matches the package
+# version, pushes a multi-arch image to GHCR and creates the GitHub Release from CHANGELOG.md.
+# Stable tags also move `latest`; pre-release tags (with a `-`) do not, and their Release is marked
+# as a pre-release. Pull requests that touch the release files, and a manual run, do a dry run:
+# everything is built and checked, nothing is pushed or released. See docs/operations.md#releasing.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - docker/**
+      - scripts/version.mjs
+      - scripts/changelog-section.mjs
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/lapht/openblogagent
+
+jobs:
+  ci:
+    name: CI checks
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Image and Release
+    needs: ci
+    # Runs after CI on a tag; on a dry run there is no CI job to wait for.
+    if: ${{ !cancelled() && (needs.ci.result == 'success' || needs.ci.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        run: |
+          set -eu
+          version="$(node -p 'require("./package.json").version')"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            node scripts/version.mjs check "${GITHUB_REF_NAME}"
+            publish=true
+          else
+            node scripts/version.mjs check
+            publish=false
+          fi
+          case "$version" in
+            *-*) prerelease=true; tags="${IMAGE}:${version}" ;;
+            *) prerelease=false; tags="${IMAGE}:${version},${IMAGE}:latest" ;;
+          esac
+          {
+            echo "version=$version"
+            echo "publish=$publish"
+            echo "prerelease=$prerelease"
+            echo "tags=$tags"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: node scripts/changelog-section.mjs "$VERSION" | tee "$RUNNER_TEMP/notes.md"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      # Built for the runner's platform first and loaded, so the exact image can be checked.
+      - name: Build (amd64, local)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64
+          build-args: OPENBLOG_VERSION=${{ steps.meta.outputs.version }}
+          load: true
+          tags: openblogagent:release
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Image reports the release version
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -eu
+          test "$(docker run --rm openblogagent:release --version)" = "$VERSION"
+          docker run -d --name release-probe -p 127.0.0.1:3000:3000 -e OPENBLOG_HOST=0.0.0.0 openblogagent:release server
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/health > /dev/null 2>&1 && break; sleep 1; done
+          test "$(curl -fsS http://127.0.0.1:3000/version | jq -r .version)" = "$VERSION"
+          docker rm -f release-probe
+
+      - name: Log in to GHCR
+        if: steps.meta.outputs.publish == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build (amd64 + arm64) and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: OPENBLOG_VERSION=${{ steps.meta.outputs.version }}
+          push: ${{ steps.meta.outputs.publish == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha
+
+      - name: GitHub Release
+        if: steps.meta.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+        run: |
+          flags=""
+          if [ "$PRERELEASE" = "true" ]; then flags="--prerelease"; else flags="--latest"; fi
+          gh release create "${GITHUB_REF_NAME}" --verify-tag --title "v${VERSION}" \
+            --notes-file "$RUNNER_TEMP/notes.md" $flags
