@@ -18,6 +18,11 @@ export interface ScoreContext {
   include?: string[];
   /** The source's `exclude` keywords: each one found takes points away. */
   exclude?: string[];
+  /**
+   * The stored article closest in meaning to this candidate (embeddings, ADR-054) and the
+   * similarity from which it counts as covered. Absent: only words are compared.
+   */
+  semantic?: { title: string; similarity: number; threshold: number };
 }
 
 export interface ScoreBreakdown extends Record<string, number> {
@@ -129,6 +134,12 @@ export function scoreCandidate(candidate: TopicCandidate, context: ScoreContext)
   if (closest && closest.ratio >= OVERLAP_THRESHOLD) {
     overlap = -Math.round(OVERLAP_PENALTY * closest.ratio);
     reasons.push(`similar to "${closest.title}" (${closest.ratio.toFixed(2)})`);
+  }
+  const semantic = context.semantic;
+  if (semantic && semantic.similarity >= semantic.threshold) {
+    const penalty = -Math.round(OVERLAP_PENALTY * semantic.similarity);
+    if (penalty < overlap) overlap = penalty;
+    reasons.push(`semantically similar to "${semantic.title}" (${semantic.similarity.toFixed(2)})`);
   }
 
   const score = Math.max(0, Math.min(100, recency + source + keywords + overlap));

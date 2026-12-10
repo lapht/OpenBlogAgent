@@ -6,6 +6,7 @@ import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { LATEST_SCHEMA_VERSION, runStorageMigrations } from "../../packages/storage/src/database";
+import { EmbeddingStore } from "../../packages/storage/src/embeddings";
 import { createSQLiteMemoryService } from "../../packages/storage/src/memory";
 import { MemoryService } from "../../packages/storage/src/memory/service";
 import {
@@ -142,6 +143,25 @@ describe("storage migrations", () => {
     expect(db.prepare("SELECT step, llm_calls, model FROM workflow_steps").all()).toEqual([
       { step: "planner", llm_calls: 1, model: null }
     ]);
+    db.close();
+  });
+
+  it("adds the embeddings table to a v13 database and stores float32 vectors", () => {
+    const db = new Database(":memory:");
+    runStorageMigrations(db);
+    db.exec("DROP TABLE embeddings");
+    db.pragma("user_version = 13");
+
+    runStorageMigrations(db);
+
+    expect(db.pragma("user_version", { simple: true })).toBe(LATEST_SCHEMA_VERSION);
+    const store = new EmbeddingStore(db);
+    store.put({ kind: "topic", refId: "k", model: "m", vector: [0.5, -1, 2], textHash: "h" });
+    const stored = store.get("topic", "k", "m");
+    expect(Array.from(stored!.vector)).toEqual([0.5, -1, 2]);
+    expect(stored!.textHash).toBe("h");
+    expect(store.get("topic", "k", "other")).toBeNull();
+    expect(db.prepare("SELECT dimension FROM embeddings").get()).toEqual({ dimension: 3 });
     db.close();
   });
 

@@ -19,6 +19,8 @@ export const SETTING_GROUPS = [
       "OPENAI_COMPATIBLE_HEADERS",
       "OLLAMA_BASE_URL",
       "OLLAMA_MODEL",
+      "OLLAMA_EMBEDDING_MODEL",
+      "OPENBLOG_EMBEDDINGS_PROVIDER",
       "OPENBLOG_MODEL_PLANNER",
       "OPENBLOG_MODEL_WRITER",
       "OPENBLOG_MODEL_EDITOR",
@@ -45,6 +47,7 @@ export const SETTING_GROUPS = [
       "OPENBLOG_GHOST_ADMIN_API_KEY",
       "OPENBLOG_GHOST_STATUS",
       "OPENBLOG_ALLOW_DUPLICATES",
+      "OPENBLOG_DUPLICATE_SEMANTIC_THRESHOLD",
       "OPENBLOG_INTERNAL_LINKS_MAX"
     ]
   },
@@ -166,6 +169,9 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
   OPENROUTER_SITE_NAME: "Optional X-Title header",
   OLLAMA_BASE_URL: "Ollama server (in Docker: the host's address)",
   OLLAMA_MODEL: "Ollama model",
+  OLLAMA_EMBEDDING_MODEL: "Ollama embeddings model",
+  OPENBLOG_EMBEDDINGS_PROVIDER:
+    "Embeddings provider for semantic duplicate detection: none (off, no extra calls), ollama or openai-compatible",
   OPENBLOG_PROVIDERS:
     "Providers tried in order, comma-separated: openrouter, openai-compatible, ollama",
   OPENAI_COMPATIBLE_BASE_URL:
@@ -255,6 +261,8 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
     "Directory with optional planner.md, writer.md, editor.md, seo.md, classification.md and review.md",
   OPENBLOG_ALLOW_DUPLICATES:
     "Generate even if the topic, slug or title was already published (same as --force on every run)",
+  OPENBLOG_DUPLICATE_SEMANTIC_THRESHOLD:
+    "Cosine similarity (0 to 1) from which a stored article makes a new topic or article a semantic duplicate",
   OPENBLOG_HOST:
     "Address the server listens on; 0.0.0.0 (set in the Docker image) listens on every interface",
   OPENBLOG_ALLOWED_HOSTS:

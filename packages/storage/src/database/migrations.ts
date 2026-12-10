@@ -233,6 +233,7 @@ const migrations: Migration[] = [
       );
     `);
   },
+
   // v13: the outcome of each scheduler call, so the dashboard can show the last one.
   (db) => {
     db.exec(`
@@ -247,6 +248,22 @@ const migrations: Migration[] = [
         workflow_id TEXT,
         run_status TEXT,
         collected_json TEXT
+      );
+    `);
+  },
+
+  // v14: embeddings for semantic duplicate detection (ADR-054), one per text, kind and model.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS embeddings (
+        kind TEXT NOT NULL,
+        ref_id TEXT NOT NULL,
+        model TEXT NOT NULL,
+        dimension INTEGER NOT NULL,
+        vector BLOB NOT NULL,
+        text_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (kind, ref_id, model)
       );
     `);
   }

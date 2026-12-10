@@ -5,3 +5,4 @@ export * from "./backlog";
 export * from "./scheduler";
 export * from "./settings";
 export * from "./secrets";
+export * from "./embeddings";

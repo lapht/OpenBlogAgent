@@ -3,7 +3,8 @@ import path from "node:path";
 
 import { createResearchAgent } from "@openblog/agents";
 import type { EnvSchema } from "@openblog/config";
-import type { LlmPort } from "@openblog/graph";
+import type { LlmPort, SemanticMatch } from "@openblog/graph";
+import type { ILogger } from "@openblog/logger";
 import {
   collectTopicCandidates,
   parseSourcesFile,
@@ -30,6 +31,7 @@ import {
 } from "@openblog/types";
 
 import { createContentFetcherFromConfig } from "./fetcher";
+import type { SemanticIndex } from "./semantic";
 
 /** Reads and validates the sources file; throws with the file name and every problem. */
 export function loadResearchSources(file: string): TopicSourceConfig[] {
@@ -121,6 +123,9 @@ export interface ResearchServiceOptions {
   llm?: LlmPort;
   /** The clock for scoring and decisions (tests). */
   clock?: () => Date;
+  /** Compares candidates with the stored articles by meaning too (ADR-054). */
+  semantic?: SemanticIndex;
+  logger?: ILogger;
 }
 
 /** The proposal as the brief fields it stands for: the keyword and, as notes, the working title and angle. */
@@ -201,6 +206,29 @@ export function createResearchService(options: ResearchServiceOptions): Research
     return outcome;
   }
 
+  /**
+   * The closest stored article of each candidate by meaning, keyed by URL key. Scoring is advice:
+   * when the embeddings provider fails, candidates are scored on words alone and a warning logged.
+   */
+  async function matchByMeaning(
+    candidates: Array<{ title: string; summary?: string; url: string }>
+  ) {
+    if (!options.semantic) return new Map<string, SemanticMatch>();
+    const items = candidates.flatMap((candidate) => {
+      const key = urlKey(candidate.url);
+      const text = [candidate.title, candidate.summary].filter(Boolean).join("\n");
+      return key ? [{ key, text }] : [];
+    });
+    try {
+      return await options.semantic.matchTopics(items);
+    } catch (error) {
+      options.logger?.warn("Semantic topic scoring skipped: embeddings unavailable", {
+        error: error instanceof Error ? error.message : String(error)
+      });
+      return new Map<string, SemanticMatch>();
+    }
+  }
+
   return {
     async collect(): Promise<CollectOutcome> {
       if (!config.OPENBLOG_RESEARCH_SOURCES_FILE) {
@@ -215,15 +243,26 @@ export function createResearchService(options: ResearchServiceOptions): Research
 
       const now = clock();
       const covered = backlog.listCovered();
+      const semanticMatches = await matchByMeaning(collection.candidates);
       const skipped: CollectOutcome["skipped"] = [];
       const scored = [];
       for (const candidate of collection.candidates) {
         const settings = sources.find((source) => source.name === candidate.source);
+        const match = semanticMatches.get(urlKey(candidate.url) ?? "");
         const result = scoreCandidate(candidate, {
           now,
           covered,
           include: settings?.include,
-          exclude: settings?.exclude
+          exclude: settings?.exclude,
+          ...(match && options.semantic
+            ? {
+                semantic: {
+                  title: match.title ?? match.workflowId,
+                  similarity: match.score,
+                  threshold: options.semantic.threshold
+                }
+              }
+            : {})
         });
         const key = urlKey(candidate.url);
         if (result.covered) {

@@ -274,3 +274,33 @@ export interface MemoryPort {
     errorCode?: string;
   }): Promise<void>;
 }
+
+/** A stored article a new topic or article is semantically close to. */
+export interface SemanticMatch {
+  workflowId: string;
+  title: string | null;
+  /** Cosine similarity, 0 to 1. */
+  score: number;
+}
+
+/**
+ * Semantic duplicate detection over the embeddings of stored articles (ADR-054). Optional: without
+ * it only the exact checks run and no embedding call is made.
+ */
+export interface SemanticIndexPort {
+  /** The closest stored article of another run at or above the threshold, or null. */
+  findSimilar(params: { text: string; excludeWorkflowId?: string }): Promise<SemanticMatch | null>;
+  /** Stores (or replaces) the vector of a run's article so later runs are compared with it. */
+  remember(params: { workflowId: string; text: string }): Promise<void>;
+}
+
+/** The text an article is embedded by: its title and meta description. */
+export function semanticArticleText(article: {
+  title?: string | null;
+  metaDescription?: string | null;
+}): string {
+  return [article.title, article.metaDescription]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join("\n");
+}

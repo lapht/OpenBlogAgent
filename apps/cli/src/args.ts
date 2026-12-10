@@ -20,6 +20,7 @@ export const COMMANDS = [
   "research",
   "topics",
   "schedule",
+  "embeddings",
   "api-key",
   "config",
   "secrets"
@@ -63,6 +64,7 @@ export type ParsedCommand =
   | { name: "list"; options: CliOptions }
   | { name: "research"; action: "collect"; options: CliOptions }
   | { name: "schedule"; action: "run-once"; options: CliOptions }
+  | { name: "embeddings"; action: "backfill"; options: CliOptions }
   | { name: "api-key"; action: "rotate"; options: CliOptions }
   | { name: "config"; action: "show" | "history" | "export"; options: CliOptions }
   | { name: "config"; action: "set"; key: string; value: string; options: CliOptions }
@@ -120,6 +122,7 @@ Commands:
   secrets rotate-key   Re-encrypt the stored credentials with a new secrets key
   secrets reset        Delete every stored credential (when the secrets key is lost)
   schedule run-once    Do the next unit of work for cron: pick the best accepted candidate and run it (--collect first)
+  embeddings backfill  Embed the stored articles that have no vector for the current embeddings model
 
 Options:
   --dry-run            Run everything except the publish call; nothing is stored or published
@@ -316,6 +319,12 @@ export function parseCommand(argv: string[]): ParsedCommand {
         throw new UsageError("schedule takes one subcommand: run-once");
       }
       return { name: "schedule", action: "run-once", options };
+    }
+    case "embeddings": {
+      if (rest.length !== 1 || rest[0] !== "backfill") {
+        throw new UsageError("embeddings takes one subcommand: backfill");
+      }
+      return { name: "embeddings", action: "backfill", options };
     }
     case "api-key": {
       if (rest.length !== 1 || rest[0] !== "rotate") {
