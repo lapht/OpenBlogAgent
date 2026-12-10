@@ -544,6 +544,85 @@ details > summary {
   color: #fff;
 }
 
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.candidates {
+  display: grid;
+  gap: 12px;
+}
+
+.candidate {
+  margin-bottom: 0;
+}
+
+.candidate-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.candidate-head h3 {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.candidate-head h3 a {
+  color: var(--text);
+}
+
+.score {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--busy-bg);
+  color: var(--busy);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.summary,
+.motivation {
+  margin: 8px 0;
+}
+
+.brief-line {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.actions.start {
+  justify-content: flex-start;
+}
+
+.inline-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.inline-form p {
+  margin: 0;
+}
+
+.scheduler .facts {
+  margin-bottom: 0;
+}
+
 @media (max-width: 640px) {
   .runs thead {
     display: none;

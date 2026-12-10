@@ -2,7 +2,6 @@ import os from "node:os";
 
 import { loadEnv } from "@openblog/config";
 import {
-  BacklogError,
   createApplication,
   ResearchError,
   rotateApiKey,
@@ -12,7 +11,6 @@ import {
 } from "@openblog/app";
 import { logger } from "@openblog/logger";
 import { OPENBLOG_VERSION } from "@openblog/shared";
-import { articleBriefSchema, formatBriefIssues } from "@openblog/types";
 
 import { HELP, parseCommand, UsageError, type ParsedCommand } from "./args";
 import { readProcessStdin, runConfigCommand, runSecretsCommand } from "./config-command";
@@ -259,31 +257,11 @@ export async function runCli(options: RunCliOptions = {}): Promise<number> {
               return EXIT.ok;
             }
             case "generate": {
-              const candidate = research.get(command.id);
-              if (candidate.status === "used" || candidate.status === "dropped") {
-                throw new BacklogError(
-                  "invalid_state",
-                  candidate.status === "used"
-                    ? `Candidate ${candidate.id} already started run ${candidate.workflowId}`
-                    : "A dropped candidate must be accepted first"
-                );
-              }
-              const brief = articleBriefSchema.safeParse({
-                ...candidate.brief,
-                ...command.brief,
-                topic: candidate.title
-              });
-              // The page the candidate was found on grounds the article unless the brief names others.
-              const grounded = brief.success
-                ? { ...brief.data, sources: brief.data.sources ?? [candidate.url] }
-                : undefined;
-              if (!brief.success) {
-                throw new BacklogError(
-                  "invalid_input",
-                  `Invalid brief: ${formatBriefIssues(brief.error)}`
-                );
-              }
-              const result = await app.workflow.run({ ...grounded!, force: flags.force });
+              const { candidate, brief: grounded } = research.briefForGeneration(
+                command.id,
+                command.brief
+              );
+              const result = await app.workflow.run({ ...grounded, force: flags.force });
               if (result.workflowId) {
                 research.markUsed(candidate.id, result.workflowId);
               }

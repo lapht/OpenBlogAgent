@@ -101,6 +101,78 @@ export interface StartRunBody {
   sources?: string[];
 }
 
+export type CandidateStatus = "new" | "accepted" | "dropped" | "used";
+
+export interface Candidate {
+  id: string;
+  title: string;
+  url: string;
+  source: string;
+  summary: string | null;
+  publishedAt: string | null;
+  collectedAt: string;
+  score: number;
+  breakdown: Record<string, number>;
+  motivation: string;
+  status: CandidateStatus;
+  brief: Record<string, unknown> | null;
+  decidedBy: string | null;
+  decisionNote: string | null;
+  decidedAt: string | null;
+  workflowId: string | null;
+  enrichment: {
+    angle: string;
+    workingTitle: string;
+    targetKeyword: string;
+    motivation: string;
+  } | null;
+}
+
+export interface CollectReport {
+  sources: Array<{
+    name: string;
+    url: string;
+    status: "ok" | "failed";
+    count?: number;
+    error?: { code: string; message: string };
+  }>;
+  counts: {
+    created: number;
+    refreshed: number;
+    unchanged: number;
+    skipped: number;
+    autoAccepted?: number;
+  };
+}
+
+export interface SchedulerRun {
+  startedAt: string;
+  finishedAt: string;
+  status: string;
+  reason: string | null;
+  detail: string | null;
+  candidateId: string | null;
+  workflowId: string | null;
+  runStatus: string | null;
+  collected: Record<string, number> | null;
+}
+
+export interface SchedulerStatus {
+  recentRuns: SchedulerRun[];
+  last24h: { runs: number; costUsd: number };
+  limits: {
+    maxRunsPerDay: number | null;
+    maxCostPerDay: number | null;
+    allowedWindow: string | null;
+    insideWindow: boolean;
+  };
+  blockedBy: { reason: string; detail: string } | null;
+  acceptedWaiting: number;
+}
+
+/** Brief fields without the topic: what a candidate stores, or overrides when generating. */
+export type BriefFields = Omit<StartRunBody, "topic" | "force">;
+
 export interface VersionInfo {
   name: string;
   version: string;
@@ -217,6 +289,32 @@ export function createApiClient(options: ApiClientOptions) {
         reason,
         rejectedBy: "dashboard"
       }),
+    listTopics: (status?: CandidateStatus, limit = 200) =>
+      request<{ candidates: Candidate[] }>(
+        "GET",
+        `/topics?limit=${limit}${status ? `&status=${status}` : ""}`
+      ).then((result) => result.candidates),
+    collectTopics: () => request<CollectReport>("POST", "/topics/collect"),
+    acceptTopic: (candidateId: string, brief?: BriefFields, useEnrichment = false) =>
+      request<Candidate>("POST", `/topics/${id(candidateId)}/accept`, {
+        acceptedBy: "dashboard",
+        ...(brief && Object.keys(brief).length > 0 ? { brief } : {}),
+        ...(useEnrichment ? { useEnrichment } : {})
+      }),
+    dropTopic: (candidateId: string, reason?: string) =>
+      request<Candidate>("POST", `/topics/${id(candidateId)}/drop`, {
+        droppedBy: "dashboard",
+        ...(reason ? { reason } : {})
+      }),
+    enrichTopic: (candidateId: string) =>
+      request<Candidate>("POST", `/topics/${id(candidateId)}/enrich`),
+    generateTopic: (candidateId: string, overrides: BriefFields = {}, force = false) =>
+      request<{ workflowId: string; candidateId: string }>(
+        "POST",
+        `/topics/${id(candidateId)}/generate`,
+        { ...overrides, ...(force ? { force } : {}) }
+      ),
+    scheduleStatus: () => request<SchedulerStatus>("GET", "/schedule/status"),
     revise: (workflowId: string, feedback: string) =>
       request<{ workflowId: string }>("POST", `/runs/${id(workflowId)}/revise`, {
         feedback,

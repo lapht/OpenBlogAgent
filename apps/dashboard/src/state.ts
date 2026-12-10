@@ -1,7 +1,14 @@
 // Pure logic of the dashboard: what a run allows, the brief form, formatting, polling and the
 // stored key. Nothing here touches the DOM, so it is tested in Node.
 
-import type { RunArticle, RunSummary, StartRunBody } from "./api.js";
+import type {
+  BriefFields,
+  Candidate,
+  CandidateStatus,
+  RunArticle,
+  RunSummary,
+  StartRunBody
+} from "./api.js";
 
 /** Statuses of a run that is queued or executing: the view polls until it leaves them. */
 export const ACTIVE_STATUSES = new Set(["started", "running"]);
@@ -71,10 +78,27 @@ const trimmed = (value: string | undefined): string | undefined => {
  * so the configured defaults apply.
  */
 export function parseBriefForm(values: BriefFormValues): BriefFormResult {
-  const errors: Partial<Record<keyof BriefFormValues, string>> = {};
   const topic = trimmed(values.topic);
+  const fields = parseBriefFields(values);
+  const errors = fields.ok ? {} : { ...fields.errors };
   if (!topic) errors.topic = "A topic is required";
   else if (topic.length > 500) errors.topic = "At most 500 characters";
+  if (!fields.ok || Object.keys(errors).length > 0) return { ok: false, errors };
+  const body: StartRunBody = { topic: topic!, ...fields.brief };
+  if (values.force) body.force = true;
+  return { ok: true, body };
+}
+
+export type BriefFieldsResult =
+  | { ok: true; brief: BriefFields }
+  | { ok: false; errors: Partial<Record<keyof BriefFormValues, string>> };
+
+/**
+ * The brief fields of a form, without the topic: a run's brief, the brief stored when a
+ * candidate is accepted, or the overrides of "generate now". Blank fields are left out.
+ */
+export function parseBriefFields(values: BriefFormValues): BriefFieldsResult {
+  const errors: Partial<Record<keyof BriefFormValues, string>> = {};
 
   const language = trimmed(values.language);
   if (language && !/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(language)) {
@@ -121,17 +145,71 @@ export function parseBriefForm(values: BriefFormValues): BriefFormResult {
     targetKeyword: trimmed(values.targetKeyword),
     notes: trimmed(values.notes)
   };
-  const body: StartRunBody = { topic: topic! };
+  const brief: BriefFields = {};
   for (const [key, value] of Object.entries(optional)) {
-    if (value !== undefined) (body as unknown as Record<string, unknown>)[key] = value;
+    if (value !== undefined) (brief as Record<string, unknown>)[key] = value;
   }
-  if (secondaryKeywords.length > 0) body.secondaryKeywords = secondaryKeywords;
-  if (minWords !== undefined) body.minWords = minWords;
-  if (maxWords !== undefined) body.maxWords = maxWords;
-  if (sources.length > 0) body.sources = sources;
-  if (values.force) body.force = true;
-  return { ok: true, body };
+  if (secondaryKeywords.length > 0) brief.secondaryKeywords = secondaryKeywords;
+  if (minWords !== undefined) brief.minWords = minWords;
+  if (maxWords !== undefined) brief.maxWords = maxWords;
+  if (sources.length > 0) brief.sources = sources;
+  return { ok: true, brief };
 }
+
+/** A stored brief as form values, to edit it. */
+export function briefToFormValues(
+  brief: Record<string, unknown> | null | undefined
+): BriefFormValues {
+  if (!brief) return {};
+  const values: BriefFormValues = {};
+  for (const key of ["language", "audience", "tone", "targetKeyword", "notes"] as const) {
+    if (typeof brief[key] === "string") values[key] = brief[key] as string;
+  }
+  for (const key of ["minWords", "maxWords"] as const) {
+    if (typeof brief[key] === "number") values[key] = String(brief[key]);
+  }
+  if (Array.isArray(brief.secondaryKeywords))
+    values.secondaryKeywords = brief.secondaryKeywords.join(", ");
+  if (Array.isArray(brief.sources)) values.sources = brief.sources.join("\n");
+  return values;
+}
+
+export interface TopicActions {
+  accept: boolean;
+  drop: boolean;
+  enrich: boolean;
+  generate: boolean;
+}
+
+/** What the backlog accepts for a candidate in this status (the server checks again). */
+export function topicActions(candidate: Pick<Candidate, "status">): TopicActions {
+  const open = candidate.status === "new" || candidate.status === "accepted";
+  return {
+    accept: candidate.status !== "used",
+    drop: open,
+    enrich: open,
+    generate: open
+  };
+}
+
+export interface TopicFilter {
+  status?: CandidateStatus;
+  source?: string;
+  minScore?: number;
+}
+
+/** Candidates matching the filter, best score first (the order the scheduler picks them in). */
+export function filterCandidates(candidates: Candidate[], filter: TopicFilter): Candidate[] {
+  return candidates
+    .filter((candidate) => !filter.status || candidate.status === filter.status)
+    .filter((candidate) => !filter.source || candidate.source === filter.source)
+    .filter((candidate) => filter.minScore === undefined || candidate.score >= filter.minScore)
+    .sort((a, b) => b.score - a.score);
+}
+
+/** The sources present in a list, for the filter. */
+export const candidateSources = (candidates: Candidate[]): string[] =>
+  [...new Set(candidates.map((candidate) => candidate.source))].sort();
 
 export const formatCost = (usd: number | undefined | null): string =>
   !usd ? "–" : usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(2)}`;
@@ -262,13 +340,18 @@ export function createKeyStore(storage: KeyStorage | undefined) {
 }
 
 export type Route =
-  { name: "runs" } | { name: "new-run" } | { name: "run"; id: string } | { name: "not-found" };
+  | { name: "runs" }
+  | { name: "new-run" }
+  | { name: "run"; id: string }
+  | { name: "topics" }
+  | { name: "not-found" };
 
 /** Hash routes, so the server serves one page and any address reloads to the same view. */
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, "") || "/";
   if (path === "/" || path === "/runs") return { name: "runs" };
   if (path === "/runs/new") return { name: "new-run" };
+  if (path === "/topics") return { name: "topics" };
   const run = /^\/runs\/([^/]+)$/.exec(path);
   if (run) return { name: "run", id: decodeURIComponent(run[1]!) };
   return { name: "not-found" };

@@ -6,6 +6,7 @@ import { renderNewRun } from "./views/new-run.js";
 import { renderRun } from "./views/run.js";
 import { renderRuns } from "./views/runs.js";
 import { renderSetup } from "./views/setup.js";
+import { renderTopics } from "./views/topics.js";
 
 const storage = ((): KeyStorage | undefined => {
   try {
@@ -71,10 +72,8 @@ async function render(): Promise<void> {
   }
   const route = parseRoute(location.hash);
   document.querySelectorAll<HTMLAnchorElement>("nav a").forEach((link) => {
-    const current =
-      (route.name === "runs" || route.name === "run") && link.dataset.nav === "runs"
-        ? true
-        : route.name === "new-run" && link.dataset.nav === "new-run";
+    const section = route.name === "run" ? "runs" : route.name;
+    const current = link.dataset.nav === section;
     if (current) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
@@ -87,6 +86,9 @@ async function render(): Promise<void> {
       break;
     case "run":
       renderRun(main, context, route.id);
+      break;
+    case "topics":
+      renderTopics(main, context);
       break;
     default:
       replaceChildren(

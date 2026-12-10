@@ -102,6 +102,26 @@ describe("scheduler lock and usage store", () => {
     }
   });
 
+  it("keeps the latest 100 scheduler outcomes, newest first", () => {
+    for (let index = 0; index < 105; index++) {
+      store.recordRun({
+        startedAt: new Date(t0.getTime() + index * 1000).toISOString(),
+        finishedAt: new Date(t0.getTime() + index * 1000 + 500).toISOString(),
+        status: "nothing_to_do",
+        reason: null,
+        detail: `call ${index}`,
+        candidateId: null,
+        workflowId: null,
+        runStatus: null,
+        collected: index === 104 ? { created: 2 } : null
+      });
+    }
+    const recent = store.recentRuns(3);
+    expect(recent.map((run) => run.detail)).toEqual(["call 104", "call 103", "call 102"]);
+    expect(recent[0]!.collected).toEqual({ created: 2 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM scheduler_runs").get()).toEqual({ n: 100 });
+  });
+
   it("sums runs and cost since a moment", () => {
     const run = db.prepare(
       `INSERT INTO workflows (id, name, topic, topic_normalized, status, metadata_json, started_at, created_at, updated_at)
@@ -315,6 +335,66 @@ describe("schedule run-once", () => {
     expect(rows("SELECT status FROM workflows WHERE id = 'dead'")).toEqual([
       { status: "interrupted" }
     ]);
+  });
+
+  it("stores every outcome and reports status against the limits", async () => {
+    const app = await open({
+      OPENBLOG_SCHEDULE_MAX_RUNS_PER_DAY: "1",
+      OPENBLOG_SCHEDULE_MAX_COST_PER_DAY: "5"
+    });
+    expect(app.scheduler!.status()).toMatchObject({
+      recentRuns: [],
+      last24h: { runs: 0, costUsd: 0 },
+      limits: { maxRunsPerDay: 1, maxCostPerDay: 5, allowedWindow: null, insideWindow: true },
+      blockedBy: null,
+      acceptedWaiting: 0
+    });
+
+    await app.scheduler!.runOnce({ collect: true });
+    const candidate = await acceptBest(app);
+    expect(app.scheduler!.status().acceptedWaiting).toBe(1);
+    await app.scheduler!.runOnce();
+    await app.scheduler!.runOnce();
+
+    const status = app.scheduler!.status();
+    expect(status.recentRuns.map((run) => run.status)).toEqual([
+      "limit_reached",
+      "ran",
+      "nothing_to_do"
+    ]);
+    expect(status.recentRuns[0]).toMatchObject({
+      reason: "max_runs_per_day",
+      detail: expect.stringContaining("limit is 1")
+    });
+    expect(status.recentRuns[1]).toMatchObject({
+      candidateId: candidate.id,
+      workflowId: rows("SELECT id FROM workflows")[0]!.id,
+      runStatus: "awaiting_approval"
+    });
+    expect(status.recentRuns[2]!.collected).toMatchObject({ created: 6 });
+    expect(status).toMatchObject({
+      last24h: { runs: 1 },
+      blockedBy: { reason: "max_runs_per_day" },
+      acceptedWaiting: 0
+    });
+  });
+
+  it("stores a failed call with its error", async () => {
+    const app = await open();
+    await acceptBest(app);
+    const failing = await createApplication(loadEnv(env()), {
+      fetcher: fakeFetcher(),
+      llm: { id: "down", generate: () => Promise.reject(new Error("provider down")) } as never
+    });
+    apps.push(failing);
+
+    await expect(failing.scheduler!.runOnce()).rejects.toThrow("provider down");
+
+    expect(failing.scheduler!.status().recentRuns[0]).toMatchObject({
+      status: "failed",
+      reason: "error",
+      detail: expect.stringContaining("provider down")
+    });
   });
 
   describe("limits", () => {
