@@ -755,6 +755,101 @@ describe("topic backlog service, CLI and API", () => {
       await api.close();
     });
 
+    it("generates an article from a candidate now, in the queue", async () => {
+      app = await createApplication(loadEnv(env()), {
+        fetcher: fakeFetcher(feeds()),
+        clock: () => NOW,
+        // No real provider: the run fails, which is enough to check what it was started with.
+        llm: { id: "down", generate: () => Promise.reject(new Error("offline")) } as never
+      });
+      const api = await buildServer({ application: app, apiKey: "topics-key" });
+      await api.inject({ method: "POST", url: "/topics/collect", headers: auth });
+      const [first, second, third] = (
+        await api.inject({ method: "GET", url: "/topics", headers: auth })
+      ).json().candidates as Array<{ id: string; title: string; url: string }>;
+      await api.inject({
+        method: "POST",
+        url: `/topics/${first!.id}/accept`,
+        headers: auth,
+        payload: { brief: { tone: "calm", language: "it" } }
+      });
+
+      const started = await api.inject({
+        method: "POST",
+        url: `/topics/${first!.id}/generate`,
+        headers: auth,
+        payload: { tone: "playful" }
+      });
+      expect(started.statusCode).toBe(202);
+      const { workflowId, candidateId } = started.json();
+      expect(candidateId).toBe(first!.id);
+      expect(app.research!.get(first!.id)).toMatchObject({ status: "used", workflowId });
+
+      const view = await api.inject({
+        method: "GET",
+        url: `/runs/${workflowId}/article`,
+        headers: auth
+      });
+      // Stored brief, body on top, the candidate's title as topic and its page as source.
+      expect(view.json().brief).toMatchObject({
+        topic: first!.title,
+        tone: "playful",
+        language: "it",
+        sources: [first!.url]
+      });
+
+      const again = await api.inject({
+        method: "POST",
+        url: `/topics/${first!.id}/generate`,
+        headers: auth
+      });
+      expect([again.statusCode, again.json().code]).toEqual([409, "invalid_state"]);
+
+      await api.inject({ method: "POST", url: `/topics/${second!.id}/drop`, headers: auth });
+      const dropped = await api.inject({
+        method: "POST",
+        url: `/topics/${second!.id}/generate`,
+        headers: auth
+      });
+      expect(dropped.statusCode).toBe(409);
+
+      // A new candidate can be generated directly, like `topics generate`.
+      const direct = await api.inject({
+        method: "POST",
+        url: `/topics/${third!.id}/generate`,
+        headers: auth,
+        payload: { minWords: 900, maxWords: 100 }
+      });
+      expect([direct.statusCode, direct.json().code]).toEqual([400, "invalid_input"]);
+      expect(
+        (await api.inject({ method: "POST", url: "/topics/nope/generate", headers: auth }))
+          .statusCode
+      ).toBe(404);
+
+      app = undefined;
+      await api.close();
+    });
+
+    it("reports the scheduler's state", async () => {
+      const api = await server({ OPENBLOG_SCHEDULE_MAX_RUNS_PER_DAY: "3" });
+      await app!.scheduler!.runOnce({ collect: true });
+
+      const response = await api.inject({ method: "GET", url: "/schedule/status", headers: auth });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        recentRuns: [{ status: "nothing_to_do", collected: { created: 6 } }],
+        last24h: { runs: 0, costUsd: 0 },
+        limits: { maxRunsPerDay: 3, maxCostPerDay: null, allowedWindow: null, insideWindow: true },
+        blockedBy: null,
+        acceptedWaiting: 0
+      });
+      expect((await api.inject({ method: "GET", url: "/schedule/status" })).statusCode).toBe(401);
+
+      app = undefined;
+      await api.close();
+    });
+
     it("answers with stable error codes", async () => {
       const api = await server();
       await api.inject({ method: "POST", url: "/topics/collect", headers: auth });

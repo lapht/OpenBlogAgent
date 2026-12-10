@@ -1,7 +1,7 @@
 // Smoke test of the dashboard in a real browser against a real server (fake provider, markdown
 // publisher in a temporary directory). Needs `npm run build` (the dashboard's dist) and a
 // Chromium for playwright-core: `npx playwright-core install --only-shell chromium`.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "../../apps/server/src/app";
 import { createApplication } from "../../packages/app/src";
 import { loadEnv } from "../../packages/config/src";
+import type { ContentFetcher } from "../../packages/research/src";
 
 const API_KEY = "browser-smoke-key";
 /** Set to a directory to save screenshots of the views (light and dark) for the docs. */
@@ -154,5 +155,132 @@ describe("dashboard in a browser", () => {
     );
     expect(overflow).toBe(false);
     await snap(page, "runs-narrow");
+  }, 90_000);
+});
+
+describe("topic backlog in a browser", () => {
+  const fixtures = path.join(__dirname, "../fixtures/research");
+  const feeds: Record<string, string> = {
+    "https://example.com/feed.xml": readFileSync(path.join(fixtures, "rss.xml"), "utf8"),
+    "https://other.example.org/atom.xml": readFileSync(path.join(fixtures, "atom.xml"), "utf8"),
+    "https://docs.example.net/sitemap.xml": readFileSync(path.join(fixtures, "sitemap.xml"), "utf8")
+  };
+  // Feeds from the fixtures; any other address is an article page the run is grounded in.
+  const fetcher: ContentFetcher = {
+    async fetch({ url }) {
+      const body = feeds[url] ?? "A page about the topic, explained in plain words. ".repeat(20);
+      const contentType = feeds[url] ? "application/xml" : "text/html";
+      return { url, finalUrl: url, status: 200, contentType, size: body.length, body };
+    }
+  };
+
+  let dir: string;
+  let browser: Browser;
+  let page: Page;
+  let baseUrl: string;
+  let close: () => Promise<unknown>;
+  let application: Awaited<ReturnType<typeof createApplication>>;
+
+  beforeAll(async () => {
+    dir = mkdtempSync(path.join(tmpdir(), "openblog-browser-topics-"));
+    let cursor = 0;
+    const script = replies();
+    const llm = {
+      id: "fake",
+      async generate() {
+        return { text: script[cursor++] ?? "{}", model: "fake-model", usage: { totalTokens: 10 } };
+      }
+    };
+    application = await createApplication(
+      loadEnv({
+        OPENBLOG_OUTPUT_DIR: path.join(dir, "out"),
+        OPENBLOG_MEMORY_DB_PATH: path.join(dir, "memory.db"),
+        OPENBLOG_LOG_LEVEL: "fatal",
+        OPENBLOG_RESEARCH_SOURCES_FILE: path.join(fixtures, "sources.yaml"),
+        OPENBLOG_TAXONOMY_CATEGORIES: "News",
+        OPENBLOG_QUALITY_MAX_ATTEMPTS: "0",
+        OPENBLOG_SCHEDULE_MAX_RUNS_PER_DAY: "5"
+      }),
+      { llm, fetcher }
+    );
+    const app = await buildServer({
+      application,
+      apiKey: API_KEY,
+      dashboardRoot: path.join(__dirname, "../../apps/dashboard/dist")
+    });
+    await app.listen({ host: "127.0.0.1", port: 0 });
+    const address = app.server.address();
+    baseUrl = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+    close = () => app.close();
+
+    browser = await chromium.launch();
+    const browserContext = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+    // Signed in already: the key is in the browser's storage, as after the first-run screen.
+    await browserContext.addInitScript((key) => {
+      window.localStorage.setItem("openblog.apiKey", key);
+    }, API_KEY);
+    page = await browserContext.newPage();
+    page.on("pageerror", (error) => {
+      throw error;
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    await browser?.close();
+    await close?.();
+    rmSync(dir, { force: true, recursive: true });
+  });
+
+  it("collects, accepts with an edited brief and generates", async () => {
+    await page.goto(`${baseUrl}/#/topics`);
+    await page.waitForSelector("text=The backlog is empty.");
+    expect(await page.locator(".scheduler").textContent()).toContain("0 of 5");
+
+    await page.click("button[data-action=collect]");
+    await page.waitForSelector(".notice >> text=/Collected: \\d+ new/");
+    const cards = page.locator("article.candidate");
+    expect(await cards.count()).toBeGreaterThan(1);
+    await snap(page, "topics");
+
+    // Accept the best candidate with an edited brief: it is stored on the candidate.
+    const first = cards.first();
+    const candidateId = await first.getAttribute("data-candidate");
+    await first.locator("button[data-action=accept]").click();
+    await first.locator("input[name=tone]").fill("calm");
+    await first.locator("input[name=minWords]").fill("300");
+    await first.locator("form[data-form=accept] button[type=submit]").click();
+    await page.waitForSelector(".toast >> text=Accepted");
+    expect(application.research!.get(candidateId!)).toMatchObject({
+      status: "accepted",
+      brief: { tone: "calm", minWords: 300 }
+    });
+
+    // The accepted filter shows it; the scheduler card counts it as waiting.
+    await page.selectOption("select[name=status]", "accepted");
+    const accepted = page.locator(`article[data-candidate="${candidateId}"]`);
+    expect(await accepted.locator("[data-topic-status]").textContent()).toBe("accepted");
+    expect(await accepted.locator(".brief-line").textContent()).toContain("tone: calm");
+
+    // Generate now: the stored brief is prefilled, and the run page follows the run.
+    await accepted.locator("button[data-action=generate]").click();
+    expect(await accepted.locator("form[data-form=generate] input[name=tone]").inputValue()).toBe(
+      "calm"
+    );
+    await accepted.locator("form[data-form=generate] button[type=submit]").click();
+    await page.waitForURL(/#\/runs\//);
+    await page.waitForFunction(
+      () => {
+        const status = document
+          .querySelector(".status-line [data-status]")
+          ?.getAttribute("data-status");
+        return Boolean(status) && !["started", "running"].includes(status!);
+      },
+      undefined,
+      { timeout: 20_000 }
+    );
+    expect(await page.locator("h1").textContent()).toBe(
+      application.research!.get(candidateId!).title
+    );
+    expect(application.research!.get(candidateId!).status).toBe("used");
   }, 90_000);
 });

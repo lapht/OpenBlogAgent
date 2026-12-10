@@ -232,6 +232,23 @@ const migrations: Migration[] = [
         updated_at TEXT NOT NULL
       );
     `);
+  },
+  // v13: the outcome of each scheduler call, so the dashboard can show the last one.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS scheduler_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        started_at TEXT NOT NULL,
+        finished_at TEXT NOT NULL,
+        status TEXT NOT NULL,
+        reason TEXT,
+        detail TEXT,
+        candidate_id TEXT,
+        workflow_id TEXT,
+        run_status TEXT,
+        collected_json TEXT
+      );
+    `);
   }
 ];
 

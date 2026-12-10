@@ -4,7 +4,12 @@ import { ApiError, createApiClient } from "../../apps/dashboard/src/api";
 import { escapeHtml, renderMarkdown } from "../../apps/dashboard/src/markdown";
 import {
   availableActions,
+  briefToFormValues,
+  candidateSources,
   createKeyStore,
+  filterCandidates,
+  parseBriefFields,
+  topicActions,
   formatCost,
   formatDuration,
   formatRelative,
@@ -70,6 +75,41 @@ describe("dashboard API client", () => {
       ["POST", "/runs/w/resume", { force: true }],
       ["GET", "/runs/w/article", undefined],
       ["GET", "/runs/queue", undefined]
+    ]);
+  });
+
+  it("maps the backlog and scheduler calls to their endpoints", async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(json({ candidates: [] })));
+    const api = client(fetchMock);
+    await api.listTopics("accepted", 50);
+    await api.listTopics();
+    await api.collectTopics();
+    await api.acceptTopic("c1", { tone: "calm" }, true);
+    await api.acceptTopic("c1", {});
+    await api.dropTopic("c1", "stale");
+    await api.enrichTopic("c1");
+    await api.generateTopic("c1", { minWords: 500 }, true);
+    await api.scheduleStatus();
+
+    const calls = fetchMock.mock.calls.map(([url, init]) => [
+      (init as RequestInit).method,
+      url,
+      (init as RequestInit).body ? JSON.parse((init as RequestInit).body as string) : undefined
+    ]);
+    expect(calls).toEqual([
+      ["GET", "/topics?limit=50&status=accepted", undefined],
+      ["GET", "/topics?limit=200", undefined],
+      ["POST", "/topics/collect", undefined],
+      [
+        "POST",
+        "/topics/c1/accept",
+        { acceptedBy: "dashboard", brief: { tone: "calm" }, useEnrichment: true }
+      ],
+      ["POST", "/topics/c1/accept", { acceptedBy: "dashboard" }],
+      ["POST", "/topics/c1/drop", { droppedBy: "dashboard", reason: "stale" }],
+      ["POST", "/topics/c1/enrich", undefined],
+      ["POST", "/topics/c1/generate", { minWords: 500, force: true }],
+      ["GET", "/schedule/status", undefined]
     ]);
   });
 
@@ -223,6 +263,63 @@ describe("dashboard state", () => {
     ).toMatchObject({ ok: false, errors: { sources: "At most 5 pages" } });
   });
 
+  it("parses brief fields without a topic, and turns a stored brief back into form values", () => {
+    expect(parseBriefFields({ tone: " calm ", minWords: "400", sources: "" })).toEqual({
+      ok: true,
+      brief: { tone: "calm", minWords: 400 }
+    });
+    expect(parseBriefFields({ maxWords: "0" })).toMatchObject({ ok: false });
+    const stored = {
+      tone: "calm",
+      minWords: 400,
+      secondaryKeywords: ["a", "b"],
+      sources: ["https://x.example", "https://y.example"]
+    };
+    const values = briefToFormValues(stored);
+    expect(values).toEqual({
+      tone: "calm",
+      minWords: "400",
+      secondaryKeywords: "a, b",
+      sources: "https://x.example\nhttps://y.example"
+    });
+    // Round trip: what the form shows is what gets stored again.
+    expect(parseBriefFields(values)).toEqual({ ok: true, brief: stored });
+    expect(briefToFormValues(null)).toEqual({});
+  });
+
+  it("offers the backlog actions each candidate status allows", () => {
+    expect(topicActions({ status: "new" })).toEqual({
+      accept: true,
+      drop: true,
+      enrich: true,
+      generate: true
+    });
+    expect(topicActions({ status: "dropped" })).toEqual({
+      accept: true,
+      drop: false,
+      enrich: false,
+      generate: false
+    });
+    expect(Object.values(topicActions({ status: "used" })).some(Boolean)).toBe(false);
+  });
+
+  it("filters candidates by status, source and score, best first", () => {
+    const candidate = (id: string, status: string, source: string, score: number) =>
+      ({ id, status, source, score }) as never;
+    const all = [
+      candidate("a", "new", "feed", 40),
+      candidate("b", "new", "sitemap", 90),
+      candidate("c", "accepted", "feed", 70)
+    ];
+    const ids = (filter: Parameters<typeof filterCandidates>[1]) =>
+      filterCandidates(all, filter).map((item: { id: string }) => item.id);
+    expect(ids({})).toEqual(["b", "c", "a"]);
+    expect(ids({ status: "new" })).toEqual(["b", "a"]);
+    expect(ids({ source: "feed" })).toEqual(["c", "a"]);
+    expect(ids({ minScore: 50 })).toEqual(["b", "c"]);
+    expect(candidateSources(all)).toEqual(["feed", "sitemap"]);
+  });
+
   it("formats costs, durations, dates and status tones", () => {
     expect(formatCost(0)).toBe("–");
     expect(formatCost(0.0012)).toBe("$0.0012");
@@ -244,6 +341,7 @@ describe("dashboard state", () => {
     expect(parseRoute("")).toEqual({ name: "runs" });
     expect(parseRoute("#/runs")).toEqual({ name: "runs" });
     expect(parseRoute("#/runs/new")).toEqual({ name: "new-run" });
+    expect(parseRoute("#/topics")).toEqual({ name: "topics" });
     expect(parseRoute("#/runs/abc%20d")).toEqual({ name: "run", id: "abc d" });
     expect(parseRoute("#/elsewhere")).toEqual({ name: "not-found" });
   });

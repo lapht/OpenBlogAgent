@@ -2,12 +2,14 @@
 // the escaped output of renderMarkdown.
 
 type Child = Node | string | number | null | undefined | false;
+/** A child, or nested lists of them (flattened). */
+export type Children = Child | Children[];
 type Attributes = Record<string, string | number | boolean | undefined | null | EventListener>;
 
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   attributes: Attributes = {},
-  ...children: Array<Child | Child[]>
+  ...children: Children[]
 ): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) {
@@ -24,14 +26,14 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
-export function append(parent: Node, children: Array<Child | Child[]>): void {
-  for (const child of children.flat()) {
+export function append(parent: Node, children: Children[]): void {
+  for (const child of (children as unknown[]).flat(Infinity) as Child[]) {
     if (child === null || child === undefined || child === false) continue;
     parent.appendChild(typeof child === "object" ? child : document.createTextNode(String(child)));
   }
 }
 
-export function replaceChildren(parent: Element, ...children: Array<Child | Child[]>): void {
+export function replaceChildren(parent: Element, ...children: Children[]): void {
   parent.replaceChildren();
   append(parent, children);
 }

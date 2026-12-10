@@ -1,10 +1,7 @@
 import { withBusy, type ViewContext } from "../context.js";
 import { field, formValues, h, replaceChildren, showFieldErrors } from "../dom.js";
 import { parseBriefForm, type BriefFormValues } from "../state.js";
-
-const input = (name: string, attributes: Record<string, string> = {}): HTMLInputElement =>
-  h("input", { name, type: "text", autocomplete: "off", ...attributes });
-const textarea = (name: string, rows = 3): HTMLTextAreaElement => h("textarea", { name, rows });
+import { briefFields, fillForm, textInput as input } from "./brief-form.js";
 
 export function renderNewRun(
   root: HTMLElement,
@@ -24,23 +21,7 @@ export function renderNewRun(
       "details",
       { class: "brief" },
       h("summary", {}, "Brief (optional: blank fields use the configured defaults)"),
-      h(
-        "div",
-        { class: "grid" },
-        field("Language", input("language", { placeholder: "en", maxlength: "20" })),
-        field("Audience", input("audience", { maxlength: "300" })),
-        field("Tone", input("tone", { maxlength: "200" })),
-        field("Target keyword", input("targetKeyword", { maxlength: "100" })),
-        field("Secondary keywords", input("secondaryKeywords"), "Comma-separated"),
-        field("Min words", input("minWords", { inputmode: "numeric" })),
-        field("Max words", input("maxWords", { inputmode: "numeric" }))
-      ),
-      field("Notes for the writers", textarea("notes")),
-      field(
-        "Source pages",
-        textarea("sources"),
-        "Up to 5 http(s) addresses, one per line: the article is grounded in them"
-      )
+      briefFields()
     ),
     h(
       "label",
@@ -56,13 +37,7 @@ export function renderNewRun(
     )
   );
 
-  for (const [name, value] of Object.entries(preset)) {
-    const control = form.elements.namedItem(name);
-    if (control instanceof HTMLInputElement && control.type === "checkbox")
-      control.checked = Boolean(value);
-    else if (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement)
-      control.value = String(value);
-  }
+  fillForm(form, preset);
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();

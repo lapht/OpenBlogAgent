@@ -11,6 +11,38 @@ export interface UsageSince {
   costUsd: number;
 }
 
+/** What one scheduler call did, as stored for the dashboard. */
+export interface SchedulerRunRecord {
+  startedAt: string;
+  finishedAt: string;
+  /** `ran`, `nothing_to_do`, `limit_reached`, `locked` or `failed`. */
+  status: string;
+  /** The limit that stopped it (`max_runs_per_day`...), or the error code. */
+  reason: string | null;
+  detail: string | null;
+  candidateId: string | null;
+  workflowId: string | null;
+  /** Outcome of the run it started (`published`, `awaiting_approval`...). */
+  runStatus: string | null;
+  /** Candidate counts when it collected first. */
+  collected: Record<string, number> | null;
+}
+
+interface SchedulerRunRow {
+  started_at: string;
+  finished_at: string;
+  status: string;
+  reason: string | null;
+  detail: string | null;
+  candidate_id: string | null;
+  workflow_id: string | null;
+  run_status: string | null;
+  collected_json: string | null;
+}
+
+/** Calls kept in `scheduler_runs`; older ones are deleted when a new one is stored. */
+const KEPT_RUNS = 100;
+
 /** A named lock with an owner and an expiry, and the usage totals the scheduler's limits need. */
 export class SchedulerStore {
   constructor(private readonly db: Database) {}
@@ -60,5 +92,54 @@ export class SchedulerStore {
       .prepare("SELECT SUM(cost_usd) AS cost FROM workflow_steps WHERE completed_at >= ?")
       .get(cutoff) as { cost: number | null };
     return { runs: runs.count, costUsd: cost.cost ?? 0 };
+  }
+
+  /** Stores the outcome of a scheduler call and keeps only the latest ones. */
+  recordRun(record: SchedulerRunRecord): void {
+    this.db.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO scheduler_runs
+             (started_at, finished_at, status, reason, detail, candidate_id, workflow_id, run_status, collected_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          record.startedAt,
+          record.finishedAt,
+          record.status,
+          record.reason,
+          record.detail,
+          record.candidateId,
+          record.workflowId,
+          record.runStatus,
+          record.collected ? JSON.stringify(record.collected) : null
+        );
+      this.db
+        .prepare(
+          `DELETE FROM scheduler_runs WHERE id NOT IN
+             (SELECT id FROM scheduler_runs ORDER BY id DESC LIMIT ?)`
+        )
+        .run(KEPT_RUNS);
+    })();
+  }
+
+  /** The most recent scheduler calls, newest first. */
+  recentRuns(limit = 10): SchedulerRunRecord[] {
+    const rows = this.db
+      .prepare("SELECT * FROM scheduler_runs ORDER BY id DESC LIMIT ?")
+      .all(limit) as SchedulerRunRow[];
+    return rows.map((row) => ({
+      startedAt: row.started_at,
+      finishedAt: row.finished_at,
+      status: row.status,
+      reason: row.reason,
+      detail: row.detail,
+      candidateId: row.candidate_id,
+      workflowId: row.workflow_id,
+      runStatus: row.run_status,
+      collected: row.collected_json
+        ? (JSON.parse(row.collected_json) as Record<string, number>)
+        : null
+    }));
   }
 }

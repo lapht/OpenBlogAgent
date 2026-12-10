@@ -22,7 +22,12 @@ import {
   type CandidateStatus,
   type TopicBacklogStore
 } from "@openblog/storage";
-import { candidateBriefSchema, formatBriefIssues } from "@openblog/types";
+import {
+  articleBriefSchema,
+  candidateBriefSchema,
+  formatBriefIssues,
+  type ArticleBrief
+} from "@openblog/types";
 
 import { createContentFetcherFromConfig } from "./fetcher";
 
@@ -96,6 +101,15 @@ export interface ResearchService {
   drop(id: string, decision: { by: string; reason?: string }): CandidateRecord;
   /** Records the run started from the candidate. */
   markUsed(id: string, workflowId: string): CandidateRecord;
+  /**
+   * The brief of a run generated from a candidate now: its stored brief, then `overrides`, with
+   * the candidate's title as topic and its page as source unless the brief names others. Throws
+   * `BacklogError` for a used or dropped candidate (`invalid_state`) or an invalid brief.
+   */
+  briefForGeneration(
+    id: string,
+    overrides?: Record<string, unknown>
+  ): { candidate: CandidateRecord; brief: ArticleBrief };
 }
 
 export interface ResearchServiceOptions {
@@ -318,6 +332,30 @@ export function createResearchService(options: ResearchServiceOptions): Research
     },
 
     drop: (id, decision) => backlog.drop(id, { ...decision, now: clock() }),
-    markUsed: (id, workflowId) => backlog.markUsed(id, workflowId, clock())
+    markUsed: (id, workflowId) => backlog.markUsed(id, workflowId, clock()),
+    briefForGeneration(id, overrides = {}) {
+      const candidate = backlog.get(id);
+      if (candidate.status === "used" || candidate.status === "dropped") {
+        throw new BacklogError(
+          "invalid_state",
+          candidate.status === "used"
+            ? `Candidate ${candidate.id} already started run ${candidate.workflowId}`
+            : "A dropped candidate must be accepted first"
+        );
+      }
+      const brief = articleBriefSchema.safeParse({
+        ...candidate.brief,
+        ...overrides,
+        topic: candidate.title
+      });
+      if (!brief.success) {
+        throw new BacklogError("invalid_input", `Invalid brief: ${formatBriefIssues(brief.error)}`);
+      }
+      // The page the candidate was found on grounds the article unless the brief names others.
+      return {
+        candidate,
+        brief: { ...brief.data, sources: brief.data.sources ?? [candidate.url] }
+      };
+    }
   };
 }

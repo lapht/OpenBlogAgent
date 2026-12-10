@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 
 import type { Application } from "@openblog/app";
+import { BacklogError } from "@openblog/app";
 import { ApprovalError, ReviewError } from "@openblog/graph";
 import { articleBriefSchema, formatBriefIssues, type ArticleBrief } from "@openblog/types";
 import { ZodError } from "zod";
@@ -64,6 +65,11 @@ const startBody = {
   required: ["topic"],
   additionalProperties: false
 } as const;
+
+/** `POST /topics/{id}/generate`: the brief fields of `POST /runs` without the topic (the candidate's title). */
+const generateBodyProperties = Object.fromEntries(
+  Object.entries(startBody.properties).filter(([name]) => name !== "topic")
+);
 
 const acceptedResponse = {
   type: "object",
@@ -235,6 +241,82 @@ export async function registerRunRoutes(
         inFlight.add(id);
         slot.run(() => pending.execute().finally(() => inFlight.delete(id)));
         return reply.status(202).send({ workflowId: id, status: "started" });
+      } catch (error) {
+        slot.release();
+        throw error;
+      }
+    }
+  );
+
+  app.post<{ Params: { id: string }; Body?: Partial<ArticleBrief> & { force?: boolean } }>(
+    "/topics/:id/generate",
+    {
+      schema: {
+        summary: "Generate an article from a topic candidate now",
+        description:
+          "Starts a normal run from a `new` or `accepted` candidate, in the background like `POST /runs`: the topic is the candidate's title, the brief is the stored one with the fields of the body on top, and the candidate's page grounds the article unless the brief names sources. The candidate becomes `used`. Poll `GET /runs/{id}`.",
+        tags: ["topics"],
+        params: idParams,
+        body: {
+          type: ["object", "null"],
+          properties: generateBodyProperties,
+          additionalProperties: false
+        },
+        response: {
+          202: {
+            type: "object",
+            properties: {
+              ...acceptedResponse.properties,
+              candidateId: { type: "string" }
+            },
+            required: ["workflowId", "status", "candidateId"]
+          },
+          400: errorResponse,
+          404: errorResponse,
+          409: errorResponse,
+          429: errorResponse,
+          503: errorResponse
+        }
+      }
+    },
+    async (request, reply) => {
+      const research = application.research;
+      if (!research) {
+        throw new ApiError(
+          503,
+          "backlog_unavailable",
+          "The topic backlog needs the SQLite memory store"
+        );
+      }
+      const { force, ...overrides } = request.body ?? {};
+      let prepared;
+      try {
+        prepared = research.briefForGeneration(request.params.id, overrides);
+      } catch (error) {
+        if (error instanceof BacklogError) {
+          const status = { not_found: 404, ambiguous_id: 409, invalid_state: 409 }[
+            error.code as string
+          ];
+          throw new ApiError(status ?? 400, error.code, error.message);
+        }
+        throw error;
+      }
+
+      const slot = reserveSlot();
+      try {
+        const pending = await workflow.begin({ ...prepared.brief, force });
+        const id = pending.workflowId;
+        if (!id) {
+          throw new ApiError(503, "memory_unavailable", "Runs need a memory store to be inspected");
+        }
+        // Marked before it executes, like the scheduler: a crash leaves a resumable run, never a
+        // candidate that would be generated twice.
+        research.markUsed(prepared.candidate.id, id);
+        inFlight.add(id);
+        slot.run(() => pending.execute().finally(() => inFlight.delete(id)));
+        return reply
+          .status(202)
+          .send({ workflowId: id, status: "started", candidateId: prepared.candidate.id });
       } catch (error) {
         slot.release();
         throw error;

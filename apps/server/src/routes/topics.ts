@@ -154,6 +154,74 @@ export async function registerTopicRoutes(
     return application.research;
   };
 
+  app.get(
+    "/schedule/status",
+    {
+      schema: {
+        summary: "State of the automatic pipeline",
+        description:
+          "The latest `schedule run-once` calls (from any process sharing the database), runs and cost of the last 24 hours against `OPENBLOG_SCHEDULE_*`, the limit that would stop a call now, and how many accepted candidates wait.",
+        tags: ["schedule"],
+        response: {
+          200: {
+            type: "object",
+            properties: {
+              recentRuns: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    startedAt: { type: "string" },
+                    finishedAt: { type: "string" },
+                    status: { type: "string" },
+                    reason: nullableString,
+                    detail: nullableString,
+                    candidateId: nullableString,
+                    workflowId: nullableString,
+                    runStatus: nullableString,
+                    collected: {
+                      type: ["object", "null"],
+                      additionalProperties: { type: "number" }
+                    }
+                  }
+                }
+              },
+              last24h: {
+                type: "object",
+                properties: { runs: { type: "integer" }, costUsd: { type: "number" } }
+              },
+              limits: {
+                type: "object",
+                properties: {
+                  maxRunsPerDay: { type: ["integer", "null"] },
+                  maxCostPerDay: { type: ["number", "null"] },
+                  allowedWindow: nullableString,
+                  insideWindow: { type: "boolean" }
+                }
+              },
+              blockedBy: {
+                type: ["object", "null"],
+                properties: { reason: { type: "string" }, detail: { type: "string" } }
+              },
+              acceptedWaiting: { type: "integer" }
+            }
+          },
+          503: errorResponse
+        }
+      }
+    },
+    async () => {
+      if (!application.scheduler) {
+        throw new ApiError(
+          503,
+          "backlog_unavailable",
+          "The scheduler needs the SQLite memory store"
+        );
+      }
+      return application.scheduler.status();
+    }
+  );
+
   app.get<{ Querystring: { status?: CandidateStatus; limit?: number } }>(
     "/topics",
     {
