@@ -7,7 +7,7 @@ Configuration comes from environment variables, validated by `loadEnv()` in `pac
 Every variable on this page is one of three kinds (ADR-048):
 
 - **Bootstrap**, environment only, never stored, read at start: `OPENBLOG_APP_NAME`, `OPENBLOG_ENV`, `OPENBLOG_PORT`, `OPENBLOG_HOST`, `OPENBLOG_ALLOWED_HOSTS`, `OPENBLOG_DATA_DIR`, `OPENBLOG_LOG_LEVEL`, `OPENBLOG_LOG_PRETTY`, `OPENBLOG_MEMORY_DB_PATH`, `OPENBLOG_API_KEY`, `OPENBLOG_SECRETS_KEY`, `OPENBLOG_CORS_ORIGINS`, `OPENBLOG_API_CONCURRENCY`, `OPENBLOG_API_QUEUE_SIZE`, `OPENBLOG_RUN_STALE_AFTER_MINUTES`. Changing one needs a restart.
-- **Credentials** (`OPENROUTER_API_KEY`, `OPENBLOG_WORDPRESS_APPLICATION_PASSWORD`, `OPENBLOG_GHOST_ADMIN_API_KEY`, `OPENBLOG_NOTIFY_WEBHOOK_URL`): from the environment, or stored **encrypted** with `openblog secrets set` (or `PUT /settings/secrets/{name}`), never in a settings version and never readable back (see [Credentials](#credentials)).
+- **Credentials** (`OPENROUTER_API_KEY`, `OPENAI_COMPATIBLE_API_KEY`, `OPENAI_COMPATIBLE_HEADERS`, `OPENBLOG_WORDPRESS_APPLICATION_PASSWORD`, `OPENBLOG_GHOST_ADMIN_API_KEY`, `OPENBLOG_NOTIFY_WEBHOOK_URL`): from the environment, or stored **encrypted** with `openblog secrets set` (or `PUT /settings/secrets/{name}`), never in a settings version and never readable back (see [Credentials](#credentials)).
 - **Runtime**: everything else (providers and models, publishers and default publisher, publication policy, taxonomy, quality and review thresholds, budgets, duplicates, content language, research sources, fetcher, scheduler limits, notifications, prompt overrides, internal links, grounded generation). These can also be **stored** in the database with `openblog config set` and change without a restart.
 
 Precedence, field by field: an environment variable that is set (non-empty) **wins and locks the field** (a stored value is ignored and `config set` refuses it); otherwise the value of the active stored version; otherwise the default on this page. `openblog config show` prints every field with its source (`env`, `stored`, `default`), kind and lock, secrets as `(set)`/`(unset)`.
@@ -30,7 +30,7 @@ Files referenced by settings (`OPENBLOG_TAXONOMY_FILE`, `OPENBLOG_RESEARCH_SOURC
 
 `npm run check:docs` fails if a variable of the schema is missing from this page or from `.env.example`.
 
-Secrets: `OPENROUTER_API_KEY`, `OPENBLOG_WORDPRESS_APPLICATION_PASSWORD`, `OPENBLOG_GHOST_ADMIN_API_KEY`, `OPENBLOG_NOTIFY_WEBHOOK_URL`, `OPENBLOG_API_KEY` and `OPENBLOG_SECRETS_KEY`. They are redacted in logs; never commit `.env`.
+Secrets: `OPENROUTER_API_KEY`, `OPENAI_COMPATIBLE_API_KEY`, `OPENAI_COMPATIBLE_HEADERS`, `OPENBLOG_WORDPRESS_APPLICATION_PASSWORD`, `OPENBLOG_GHOST_ADMIN_API_KEY`, `OPENBLOG_NOTIFY_WEBHOOK_URL`, `OPENBLOG_API_KEY` and `OPENBLOG_SECRETS_KEY`. They are redacted in logs; never commit `.env`.
 
 Booleans accept only `true` or `false`. An empty value (`FOO=`) counts as unset.
 
@@ -48,7 +48,7 @@ Booleans accept only `true` or `false`. An empty value (`FOO=`) counts as unset.
 
 ## LLM providers
 
-OpenRouter is used first when `OPENROUTER_API_KEY` is set; Ollama is used when it is not, and as the fallback when OpenRouter is unavailable (not for auth errors).
+`OPENBLOG_PROVIDERS` lists the providers in the order they are tried (default `openrouter,ollama`). A listed provider that is not configured is skipped: OpenRouter without `OPENROUTER_API_KEY`, the OpenAI-compatible one without `OPENAI_COMPATIBLE_BASE_URL` (Ollama needs nothing). The next provider is used only when the current one is unavailable (network error, timeout, 429, 5xx), never for auth, configuration or response errors, which would fail the same way elsewhere. So by default OpenRouter is used first when it has a key, and Ollama is the fallback (ADR-050).
 
 | Variable               | Default                  | Purpose                                       |
 | ---------------------- | ------------------------ | --------------------------------------------- |
@@ -58,6 +58,29 @@ OpenRouter is used first when `OPENROUTER_API_KEY` is set; Ollama is used when i
 | `OPENROUTER_SITE_NAME` | none                     | Optional `X-Title` header                     |
 | `OLLAMA_BASE_URL`      | `http://127.0.0.1:11434` | Ollama server (in Docker: the host's address) |
 | `OLLAMA_MODEL`         | `llama3.1`               | Ollama model                                  |
+
+| Variable                            | Default                   | Purpose                                                                                                  |
+| ----------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `OPENBLOG_PROVIDERS`                | `openrouter,ollama`       | Providers tried in order, comma-separated: `openrouter`, `openai-compatible`, `ollama`                   |
+| `OPENAI_COMPATIBLE_BASE_URL`        | none                      | Base URL of an OpenAI-compatible API up to the version, e.g. `https://api.openai.com/v1`; unset: skipped |
+| `OPENAI_COMPATIBLE_API_KEY`         | none                      | Bearer key (secret); local servers usually need none                                                     |
+| `OPENAI_COMPATIBLE_MODEL`           | none                      | Chat model; required when the provider is used                                                           |
+| `OPENAI_COMPATIBLE_EMBEDDING_MODEL` | `OPENAI_COMPATIBLE_MODEL` | Embeddings model on the same endpoint                                                                    |
+| `OPENAI_COMPATIBLE_HEADERS`         | none                      | Extra headers as a JSON object of strings (secret), e.g. `{"api-key":"..."}` for Azure OpenAI            |
+
+### OpenAI-compatible endpoints
+
+One provider covers every service that speaks the OpenAI Chat Completions API (`POST {base}/chat/completions`), with the same timeouts, retries and error classification as OpenRouter:
+
+| Service          | `OPENAI_COMPATIBLE_BASE_URL`                      | Notes                                                |
+| ---------------- | ------------------------------------------------- | ---------------------------------------------------- |
+| OpenAI           | `https://api.openai.com/v1`                       | Key in `OPENAI_COMPATIBLE_API_KEY`                   |
+| Azure OpenAI     | `https://<resource>.openai.azure.com/openai/v1`   | Key as `OPENAI_COMPATIBLE_HEADERS={"api-key":"..."}` |
+| Groq             | `https://api.groq.com/openai/v1`                  | Key in `OPENAI_COMPATIBLE_API_KEY`                   |
+| LM Studio        | `http://127.0.0.1:1234/v1`                        | No key; in Docker use `host.docker.internal`         |
+| vLLM / llama.cpp | `http://<host>:8000/v1` / `http://<host>:8080/v1` | No key unless the server sets one                    |
+
+These services rarely report a cost, so the run budget counts tokens (`OPENBLOG_MAX_TOKENS_PER_RUN`), as with Ollama (ADR-026). The per-step models below go to the first provider of the list only.
 
 ### Model per step
 
@@ -73,7 +96,7 @@ Each step can use its own model, for example a cheap one for classification and 
 | `OPENBLOG_MODEL_REVIEW`         | none    | Model of the optional editorial review                            |
 | `OPENBLOG_MODEL_RESEARCH`       | none    | Model that proposes angles for topic candidates (`topics enrich`) |
 
-The values are OpenRouter model ids (`vendor/model`). When OpenRouter is not configured and Ollama is the provider, they are sent to Ollama as its model names. When Ollama is only the fallback for a failed OpenRouter call, the per-step value is **not** sent: Ollama uses `OLLAMA_MODEL`, because an OpenRouter id means nothing to it. The model the provider reports for each step execution is stored (`workflow_steps.model`) and shown by `list --json` (`models`, the latest model of each step) and `GET /runs/{id}` (`model` per step, plus `models`).
+The values are OpenRouter model ids (`vendor/model`). When OpenRouter is not configured and Ollama is the provider, they are sent to Ollama as its model names. When a provider is only the fallback for a failed call, the per-step value is **not** sent: it uses its own model (`OLLAMA_MODEL`, `OPENAI_COMPATIBLE_MODEL`, `OPENROUTER_MODEL`), because a model id of one service means nothing to the next. With `OPENBLOG_PROVIDERS` starting with `openai-compatible`, write the per-step values as that service's model names. The model the provider reports for each step execution is stored (`workflow_steps.model`) and shown by `list --json` (`models`, the latest model of each step) and `GET /runs/{id}` (`model` per step, plus `models`).
 
 ## Publishing
 

@@ -10,6 +10,7 @@ The current milestone is intentionally narrow: one real end-to-end workflow that
 - Minimal LangGraph-based execution
 - OpenRouter as primary provider
 - Ollama as optional fallback
+- Any OpenAI-compatible API (OpenAI, Azure OpenAI, Groq, LM Studio, vLLM, llama.cpp) in a configurable provider order
 - Markdown article output that is easy to inspect locally
 - Modular publishing engine with pluggable publishers
 
@@ -176,7 +177,7 @@ If a run ends `needs_review`, `failed` or `duplicate`, see [Operations](docs/ope
 
 ## Providers
 
-OpenRouter is used first when `OPENROUTER_API_KEY` is set; otherwise Ollama is used directly. All variables are in [Configuration](docs/configuration.md).
+OpenRouter is used first when `OPENROUTER_API_KEY` is set; otherwise Ollama is used directly. `OPENBLOG_PROVIDERS` changes the order and can add any OpenAI-compatible endpoint (`OPENAI_COMPATIBLE_BASE_URL`). All variables are in [Configuration](docs/configuration.md).
 
 Provider behavior:
 
