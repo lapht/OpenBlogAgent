@@ -8,10 +8,18 @@ import {
 } from "@openblog/config";
 import {
   createSQLiteMemoryService,
+  type SecretStore,
   type SettingsAuthor,
   type SettingsStore,
   type SettingsVersionRecord
 } from "@openblog/storage";
+
+import {
+  createSecretsService,
+  loadSecretsKey,
+  type SecretStatus,
+  type SecretsService
+} from "./secrets";
 
 export interface SettingsView {
   /** The active stored version; null when nothing was stored (environment and defaults only). */
@@ -43,13 +51,32 @@ export interface SettingsService {
     settings: Record<string, unknown>,
     meta: { author: SettingsAuthor; note?: string }
   ): SettingsVersionRecord;
+  /** Credentials: status only; absent without the encrypted store. */
+  secretStatus(): SecretStatus[];
+  /**
+   * Stores (or with `null` clears) a credential encrypted, then writes a settings version without
+   * the value, so the next run builds with it (ADR-049). Returns only the status.
+   */
+  setSecret(
+    name: string,
+    value: string | null,
+    meta: { author: SettingsAuthor }
+  ): { status: SecretStatus; version: SettingsVersionRecord };
+  /** Re-encrypts all stored credentials with a new key (written to the key file unless it is given). */
+  rotateSecretsKey(newKey?: Buffer): { count: number; keyFile?: string };
 }
 
 export function createSettingsService(options: {
   store: SettingsStore;
   environment: EnvironmentSource;
+  secrets?: SecretsService;
 }): SettingsService {
-  const { store, environment } = options;
+  const { store, environment, secrets } = options;
+  const secretValues = () => secrets?.values() ?? {};
+  const requireSecrets = (): SecretsService => {
+    if (!secrets) throw new Error("Credentials need the encrypted store");
+    return secrets;
+  };
 
   const write = (
     settings: Record<string, unknown>,
@@ -58,7 +85,7 @@ export function createSettingsService(options: {
   ): SettingsVersionRecord => {
     const clean = validateStoredSettings(settings, { environment, changed });
     // The whole configuration must still load: catches a value valid alone but not with the rest.
-    resolveSettings(environment, clean);
+    resolveSettings(environment, clean, secretValues());
     return store.create({
       settings: clean as Record<string, string>,
       author: meta.author,
@@ -72,14 +99,14 @@ export function createSettingsService(options: {
       const latest = store.latest();
       return {
         version: latest?.id ?? null,
-        fields: resolveSettings(environment, latest?.settings ?? {}).fields
+        fields: resolveSettings(environment, latest?.settings ?? {}, secretValues()).fields
       };
     },
     configFor(version) {
-      if (version === null) return resolveSettings(environment, {}).config;
+      if (version === null) return resolveSettings(environment, {}, secretValues()).config;
       const record = store.get(version);
       if (!record) throw new Error(`Settings version ${version} does not exist`);
-      return resolveSettings(environment, record.settings).config;
+      return resolveSettings(environment, record.settings, secretValues()).config;
     },
     history: (limit) => store.list(limit),
     exportStored: () => ({ ...(store.latest()?.settings ?? {}) }),
@@ -97,7 +124,20 @@ export function createSettingsService(options: {
     },
     replace(settings, meta) {
       return write(settings, Object.keys(settings), meta);
-    }
+    },
+    secretStatus: () => secrets?.status() ?? [],
+    setSecret(name, value, meta) {
+      const service = requireSecrets();
+      const status = value === null ? service.clear(name) : service.set(name, value);
+      // Same runtime settings, new version: the next run is built with the new credential.
+      const version = store.create({
+        settings: { ...(store.latest()?.settings ?? {}) },
+        author: meta.author,
+        note: `credential ${name} ${value === null ? "cleared" : "set"}`
+      });
+      return { status, version };
+    },
+    rotateSecretsKey: (newKey) => requireSecrets().rotateKey(newKey)
   };
 }
 
@@ -106,12 +146,61 @@ export function createSettingsService(options: {
  * prompt files are loaded, so a broken runtime setting can still be fixed from the command line.
  */
 export async function openSettings(
-  config: Pick<EnvSchema, "OPENBLOG_MEMORY_DB_PATH">,
+  config: SecretsConfig,
   environment: EnvironmentSource
 ): Promise<{ settings: SettingsService; close(): Promise<void> }> {
   const handle = await createSQLiteMemoryService({ filePath: config.OPENBLOG_MEMORY_DB_PATH });
-  return {
-    settings: createSettingsService({ store: handle.settings, environment }),
-    close: () => handle.disconnect()
-  };
+  try {
+    return {
+      settings: createSettingsService({
+        store: handle.settings,
+        environment,
+        secrets: openSecrets(config, handle.secrets, environment)
+      }),
+      close: () => handle.disconnect()
+    };
+  } catch (error) {
+    await handle.disconnect();
+    throw error;
+  }
+}
+
+type SecretsConfig = Pick<
+  EnvSchema,
+  "OPENBLOG_MEMORY_DB_PATH" | "OPENBLOG_SECRETS_KEY" | "OPENBLOG_DATA_DIR"
+>;
+
+/** Loads the key (failing now, with an actionable message, if it cannot open the store). */
+export function openSecrets(
+  config: SecretsConfig,
+  store: SecretStore,
+  environment: EnvironmentSource
+): SecretsService {
+  const loaded = loadSecretsKey(config, store);
+  return createSecretsService({ store, key: loaded.key, environment, keyFile: loaded.file });
+}
+
+/**
+ * `openblog secrets reset`: deletes every stored credential without needing the key, for a key
+ * that is lost. Writes a settings version noting it. Values set by the environment are untouched.
+ */
+export async function resetSecrets(
+  config: Pick<EnvSchema, "OPENBLOG_MEMORY_DB_PATH">,
+  meta: { author: SettingsAuthor }
+): Promise<{ count: number; version: SettingsVersionRecord | null }> {
+  const handle = await createSQLiteMemoryService({ filePath: config.OPENBLOG_MEMORY_DB_PATH });
+  try {
+    const count = handle.secrets.deleteAll();
+    const version =
+      count > 0
+        ? handle.settings.create({
+            settings: { ...(handle.settings.latest()?.settings ?? {}) },
+            author: meta.author,
+            note: `credentials reset (${count} deleted)`
+          })
+        : null;
+    return { count, version };
+  } finally {
+    await handle.disconnect();
+  }
 }

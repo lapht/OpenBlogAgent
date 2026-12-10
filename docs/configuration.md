@@ -6,19 +6,31 @@ Configuration comes from environment variables, validated by `loadEnv()` in `pac
 
 Every variable on this page is one of three kinds (ADR-048):
 
-- **Bootstrap**, environment only, never stored, read at start: `OPENBLOG_APP_NAME`, `OPENBLOG_ENV`, `OPENBLOG_PORT`, `OPENBLOG_HOST`, `OPENBLOG_ALLOWED_HOSTS`, `OPENBLOG_DATA_DIR`, `OPENBLOG_LOG_LEVEL`, `OPENBLOG_LOG_PRETTY`, `OPENBLOG_MEMORY_DB_PATH`, `OPENBLOG_API_KEY`, `OPENBLOG_CORS_ORIGINS`, `OPENBLOG_API_CONCURRENCY`, `OPENBLOG_API_QUEUE_SIZE`, `OPENBLOG_RUN_STALE_AFTER_MINUTES`. Changing one needs a restart.
-- **Credentials** (the secrets listed below): environment only for now, never stored.
+- **Bootstrap**, environment only, never stored, read at start: `OPENBLOG_APP_NAME`, `OPENBLOG_ENV`, `OPENBLOG_PORT`, `OPENBLOG_HOST`, `OPENBLOG_ALLOWED_HOSTS`, `OPENBLOG_DATA_DIR`, `OPENBLOG_LOG_LEVEL`, `OPENBLOG_LOG_PRETTY`, `OPENBLOG_MEMORY_DB_PATH`, `OPENBLOG_API_KEY`, `OPENBLOG_SECRETS_KEY`, `OPENBLOG_CORS_ORIGINS`, `OPENBLOG_API_CONCURRENCY`, `OPENBLOG_API_QUEUE_SIZE`, `OPENBLOG_RUN_STALE_AFTER_MINUTES`. Changing one needs a restart.
+- **Credentials** (`OPENROUTER_API_KEY`, `OPENBLOG_WORDPRESS_APPLICATION_PASSWORD`, `OPENBLOG_GHOST_ADMIN_API_KEY`, `OPENBLOG_NOTIFY_WEBHOOK_URL`): from the environment, or stored **encrypted** with `openblog secrets set` (or `PUT /settings/secrets/{name}`), never in a settings version and never readable back (see [Credentials](#credentials)).
 - **Runtime**: everything else (providers and models, publishers and default publisher, publication policy, taxonomy, quality and review thresholds, budgets, duplicates, content language, research sources, fetcher, scheduler limits, notifications, prompt overrides, internal links, grounded generation). These can also be **stored** in the database with `openblog config set` and change without a restart.
 
 Precedence, field by field: an environment variable that is set (non-empty) **wins and locks the field** (a stored value is ignored and `config set` refuses it); otherwise the value of the active stored version; otherwise the default on this page. `openblog config show` prints every field with its source (`env`, `stored`, `default`), kind and lock, secrets as `(set)`/`(unset)`.
 
 Stored settings are versioned (`settings_versions` table): every `config set`, `config unset` or `config import` writes a new version with its time, author and `--note`, and the latest is active. A value is validated with the same Zod schema before it is written; an invalid one is refused with the reason and nothing is stored. Each run records the version it started with (`settingsVersion` in `list --json` and `GET /runs/{id}`; `null` when nothing was stored). A new run uses the active version; `resume`, `revise`, `approve` and `reject` use the run's own version (under the current environment); runs in progress are never affected. The server picks up a new version on its next request; there is nothing to restart.
 
+## Credentials
+
+Credentials can be set and replaced while the server runs, and are write-only (ADR-049): `openblog secrets set NAME` (value piped on stdin, or as a second argument), `openblog secrets clear NAME`, `openblog secrets list` (set or not, `env` or `stored`, last update), or `GET /settings/secrets`, `PUT /settings/secrets/{name}` `{ "value": "…" }` and `DELETE /settings/secrets/{name}`. No command, endpoint, error or log line returns a stored value. An environment variable wins and locks the credential, as for other settings. Setting or clearing one writes a settings version without the value, so the next run uses it without a restart.
+
+Values are encrypted with AES-256-GCM (a random IV per value, the credential's name as authenticated data) in the `secrets` table. The key is `OPENBLOG_SECRETS_KEY` if set, otherwise `secret.key` in `OPENBLOG_DATA_DIR`, generated on first start (mode `0600`). If credentials are stored and the key is missing or does not decrypt them, start-up fails with a message saying what to restore; if the key is lost for good, `openblog secrets reset` deletes the stored credentials so they can be set again. `openblog secrets rotate-key` re-encrypts every value with a new key (written to `secret.key`; with `OPENBLOG_SECRETS_KEY`, pass the new key in `OPENBLOG_SECRETS_NEW_KEY` and then replace the variable).
+
+The encryption protects a leaked copy of the database. It does not protect against someone who can read the whole data volume, where `secret.key` lives next to it: back up both, and keep the backups as private as the credentials themselves.
+
+| Variable               | Default                             | Purpose                                                      |
+| ---------------------- | ----------------------------------- | ------------------------------------------------------------ |
+| `OPENBLOG_SECRETS_KEY` | `secret.key` in `OPENBLOG_DATA_DIR` | Base64 32-byte key encrypting stored credentials (bootstrap) |
+
 Files referenced by settings (`OPENBLOG_TAXONOMY_FILE`, `OPENBLOG_RESEARCH_SOURCES_FILE`, `OPENBLOG_PROMPTS_DIR`) keep working: the setting stores the path, the file holds the content. `openblog config export` prints the stored values as JSON and `openblog config import <file>` (JSON or YAML, `KEY: value`) stores a file as a new version, so a whole configuration can be moved between installations.
 
 `npm run check:docs` fails if a variable of the schema is missing from this page or from `.env.example`.
 
-Secrets: `OPENROUTER_API_KEY`, `OPENBLOG_WORDPRESS_APPLICATION_PASSWORD`, `OPENBLOG_GHOST_ADMIN_API_KEY` and `OPENBLOG_API_KEY`. They are redacted in logs; never commit `.env`.
+Secrets: `OPENROUTER_API_KEY`, `OPENBLOG_WORDPRESS_APPLICATION_PASSWORD`, `OPENBLOG_GHOST_ADMIN_API_KEY`, `OPENBLOG_NOTIFY_WEBHOOK_URL`, `OPENBLOG_API_KEY` and `OPENBLOG_SECRETS_KEY`. They are redacted in logs; never commit `.env`.
 
 Booleans accept only `true` or `false`. An empty value (`FOO=`) counts as unset.
 

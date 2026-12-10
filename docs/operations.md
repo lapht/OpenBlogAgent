@@ -19,6 +19,10 @@ Run after `npm run build` as `npm start -- <command>` (or `openblog <command>` f
 | `config set <K> <V>` | Store a runtime setting as a new settings version (`--note "why"`); the next run uses it          |
 | `config unset <K>`   | Remove a stored runtime setting (new version)                                                     |
 | `config history`     | Stored settings versions, newest first, with author and note                                      |
+| `secrets list`       | Credentials: set or not, from `env` or the encrypted store; values are never shown                |
+| `secrets set <K>`    | Store a credential encrypted (value piped on stdin, or as a second argument)                      |
+| `secrets clear <K>`  | Remove a stored credential                                                                        |
+| `secrets rotate-key` | Re-encrypt every stored credential with a new secrets key                                         |
 | `config export`      | The stored settings as JSON; `config import <file>` stores a JSON/YAML file as a new version      |
 
 Options: `--dry-run`, `--publisher <id>`, `--force`, `--recover-stale` (`list` only: mark runs with no activity for `OPENBLOG_RUN_STALE_AFTER_MINUTES` as `interrupted` first, logging how many), `--json`, `--help`, and for `generate` the brief options `--brief <file>` (YAML or JSON), `--language`, `--audience`, `--tone`, `--keyword`, `--min-words`, `--max-words`, `--notes`, `--source <url>` (repeatable) (flags override the file; see the README). An invalid brief exits `64` before any provider call; `--dry-run` and `--json` show the effective brief. `--dry-run` runs everything except the publish call, on a throwaway copy of the database: nothing is stored, written or sent, and earlier runs are still visible to duplicate checks, `resume` and `approve`.
@@ -235,7 +239,7 @@ docker run --rm -v openblog-data:/data -v "$PWD/backup:/backup" debian:bookworm-
   cp /data/openblog-memory.db /backup/   # with no openblog container running
 ```
 
-Migrations run automatically when a command opens the database; keep a backup before upgrading.
+Migrations run automatically when a command opens the database; keep a backup before upgrading. If you store credentials (`openblog secrets set`), copy `secret.key` from the same directory too (or keep `OPENBLOG_SECRETS_KEY`): the database alone does not contain them in clear and is useless without the key.
 
 ## Docker
 
@@ -281,7 +285,7 @@ docker run --rm -v openblog-data:/data -v "$PWD/backup:/backup" debian:bookworm-
   tar czf "/backup/openblog-data-$(date +%F).tgz" -C /data .
 ```
 
-Restore with `tar xzf … -C /data` into an empty volume. Back up `openblog-output` the same way if the Markdown publisher writes there.
+The archive holds the database **and** `secret.key`: stored credentials cannot be decrypted without the key, so back up and restore them together. Encryption protects a copy of the database alone, not this archive: keep it private. Restore with `tar xzf … -C /data` into an empty volume. Back up `openblog-output` the same way if the Markdown publisher writes there.
 
 ## Releasing
 

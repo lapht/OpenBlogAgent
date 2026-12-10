@@ -21,7 +21,8 @@ export const COMMANDS = [
   "topics",
   "schedule",
   "api-key",
-  "config"
+  "config",
+  "secrets"
 ] as const;
 export type CommandName = (typeof COMMANDS)[number];
 
@@ -67,6 +68,9 @@ export type ParsedCommand =
   | { name: "config"; action: "set"; key: string; value: string; options: CliOptions }
   | { name: "config"; action: "unset"; key: string; options: CliOptions }
   | { name: "config"; action: "import"; file: string; options: CliOptions }
+  | { name: "secrets"; action: "list" | "rotate-key" | "reset"; options: CliOptions }
+  | { name: "secrets"; action: "set"; key: string; value?: string; options: CliOptions }
+  | { name: "secrets"; action: "clear"; key: string; options: CliOptions }
   | { name: "topics"; action: "list"; status?: CandidateStatusFlag; options: CliOptions }
   | { name: "topics"; action: "accept"; id: string; brief?: CandidateBrief; options: CliOptions }
   | { name: "topics"; action: "drop"; id: string; reason?: string; options: CliOptions }
@@ -110,6 +114,11 @@ Commands:
   config history       Stored settings versions, newest first
   config export        Print the stored settings as JSON (config import reads it back)
   config import <file> Store a JSON or YAML file of settings as a new version
+  secrets list         Credentials: set or not, from env or the encrypted store (values never shown)
+  secrets set <K> [V]  Store a credential encrypted (V from stdin when omitted: keeps it out of history)
+  secrets clear <K>    Remove a stored credential
+  secrets rotate-key   Re-encrypt the stored credentials with a new secrets key
+  secrets reset        Delete every stored credential (when the secrets key is lost)
   schedule run-once    Do the next unit of work for cron: pick the best accepted candidate and run it (--collect first)
 
 Options:
@@ -333,6 +342,26 @@ export function parseCommand(argv: string[]): ParsedCommand {
           return { name: "config", action, file: args[0]!, options };
         default:
           throw new UsageError("config takes one of: show, set, unset, history, export, import");
+      }
+    }
+    case "secrets": {
+      const [action, ...args] = rest;
+      switch (action) {
+        case "list":
+        case "rotate-key":
+        case "reset":
+          if (args.length > 0) throw new UsageError(`secrets ${action} takes no arguments`);
+          return { name: "secrets", action, options };
+        case "set":
+          if (args.length < 1 || args.length > 2) {
+            throw new UsageError("secrets set takes a name and, unless piped on stdin, a value");
+          }
+          return { name: "secrets", action, key: args[0]!, value: args[1], options };
+        case "clear":
+          if (args.length !== 1) throw new UsageError("secrets clear takes one name");
+          return { name: "secrets", action, key: args[0]!, options };
+        default:
+          throw new UsageError("secrets takes one of: list, set, clear, rotate-key, reset");
       }
     }
     case "topics": {

@@ -219,6 +219,19 @@ const migrations: Migration[] = [
       );
     `);
     addMissingColumns(db, "workflows", { settings_version: "INTEGER" });
+  },
+
+  // v12: credentials encrypted with AES-256-GCM (ADR-049); never plaintext.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS secrets (
+        name TEXT PRIMARY KEY,
+        iv TEXT NOT NULL,
+        tag TEXT NOT NULL,
+        ciphertext TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `);
   }
 ];
 

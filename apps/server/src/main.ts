@@ -51,4 +51,11 @@ const bootstrap = async (): Promise<void> => {
   });
 };
 
-void bootstrap();
+bootstrap().catch((error: unknown) => {
+  // A configuration problem (a missing or wrong secrets key, an invalid setting) stops the start
+  // with its message, not a stack trace in the middle of a run.
+  process.stderr.write(
+    `OpenBlogAgent server did not start: ${error instanceof Error ? error.message : String(error)}\n`
+  );
+  process.exit(1);
+});
