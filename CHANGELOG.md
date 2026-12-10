@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Project site at https://lapht.github.io/OpenBlogAgent/ (`site/`, plain HTML and CSS, light and dark, readable on a phone), published by `.github/workflows/pages.yml` (actions pinned to SHAs, rebuilt on release with the latest version).
+- Documentation by reader journey with an index (`docs/README.md`): new Getting started, Concepts, Security and Extending pages; SVG diagrams (architecture, workflow, settings precedence) and dashboard screenshots in `docs/img/`, regenerated from a demo database by `npm run docs:screenshots`; an ADR index; a `README.md` in every workspace.
+- `examples/`: a brief, a research sources file, a settings file for `config import` and a Compose override, all validated by tests.
+
+### Changed
+
+- `README.md` rewritten as a short entry point (badges, pitch, screenshot, features, quick start); details moved to `docs/`. `plan/` moved to `docs/roadmap.md` and `docs/internal/plan/`, `docs/ai-context/` to `docs/internal/`, `docs/plugins.md` replaced by `docs/extending.md`, `docs/contributing.md` merged into `docs/development.md`, `CLAUDE.md` points to the docs instead of repeating them.
+- `npm run check:docs` also checks the links of package READMEs, `examples/README.md` and the site, that every workspace has a README, and the ADR index (`--fix` rewrites it).
+
 ## [0.3.0] - 2026-12-10
 
 ### Added

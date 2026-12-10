@@ -1,0 +1,14 @@
+# Runtime settings as one stored version: `openblog config import examples/settings.yaml --note "baseline"`.
+# Only runtime settings (no bootstrap settings, no credentials: use `openblog secrets set` for those).
+# An environment variable that is set still wins and locks its field.
+OPENBLOG_PROVIDERS: openrouter,ollama
+OPENROUTER_MODEL: openai/gpt-4o-mini
+OPENBLOG_MODEL_WRITER: anthropic/claude-sonnet-4.5
+OPENBLOG_PUBLICATION_POLICY: draft
+OPENBLOG_DEFAULT_PUBLISHER: markdown
+OPENBLOG_CONTENT_LANGUAGE: en
+OPENBLOG_TAXONOMY_CATEGORIES: Engineering,Operations,Web
+OPENBLOG_QUALITY_MIN_WORDS: 800
+OPENBLOG_QUALITY_MAX_WORDS: 1800
+OPENBLOG_MAX_COST_PER_RUN: 0.5
+OPENBLOG_REVIEW_ENABLED: true

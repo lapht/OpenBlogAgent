@@ -1,0 +1,19 @@
+# Pass it after the main file (paths resolve from docker/, the main file's directory):
+#   OPENBLOG_PUBLISH_ADDRESS=0.0.0.0 docker compose -f docker/docker-compose.yml \
+#     -f examples/docker-compose.override.yml --profile server --profile scheduler up -d
+# Pins the image, accepts the LAN names of the server, mounts the research sources and runs the
+# scheduler. Exposing the server: also put TLS in front (docs/security.md).
+services:
+  server:
+    image: ghcr.io/lapht/openblogagent:0.3.0
+    environment:
+      OPENBLOG_ALLOWED_HOSTS: blog.lan,192.168.1.20
+      OPENBLOG_RESEARCH_SOURCES_FILE: /app/examples/research-sources.yaml
+    volumes:
+      - ../examples:/app/examples:ro
+  scheduler:
+    image: ghcr.io/lapht/openblogagent:0.3.0
+    environment:
+      OPENBLOG_RESEARCH_SOURCES_FILE: /app/examples/research-sources.yaml
+    volumes:
+      - ../examples:/app/examples:ro

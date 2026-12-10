@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 830 300" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="14" role="img" aria-labelledby="t d">
+  <title id="t">Settings precedence</title>
+  <desc id="d">For each runtime setting, a set environment variable wins and locks the field; otherwise the active stored settings version; otherwise the default. Credentials come from the environment or the encrypted store. Bootstrap settings come from the environment only. New runs use the active version, while resume, revise, approve and reject use the version the run started with.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5d6475"/></marker>
+    <style>
+      .b{fill:#fff;stroke:#c9ced8;stroke-width:1.5}
+      .e{fill:#eaf6f0;stroke:#1f9d6a;stroke-width:1.5}
+      .t{fill:#14161b;font-weight:600}
+      .s{fill:#5d6475;font-size:12.5px}
+      .l{stroke:#5d6475;stroke-width:1.5;fill:none;marker-end:url(#a)}
+      .tag{fill:#5d6475;font-size:12px;font-weight:600;letter-spacing:.06em}
+    </style>
+  </defs>
+  <rect width="830" height="300" fill="#fff"/>
+  <text class="tag" x="24" y="34">RUNTIME SETTING, FIELD BY FIELD</text>
+  <rect class="e" x="24" y="48" width="230" height="70" rx="10"/><text class="t" x="139" y="76" text-anchor="middle">1 · environment variable</text><text class="s" x="139" y="96" text-anchor="middle">set and non-empty: wins, locks the field</text>
+  <rect class="b" x="300" y="48" width="260" height="70" rx="10"/><text class="t" x="430" y="76" text-anchor="middle">2 · active stored version</text><text class="s" x="430" y="96" text-anchor="middle">config set · dashboard Settings · rollback</text>
+  <rect class="b" x="606" y="48" width="200" height="70" rx="10"/><text class="t" x="706" y="76" text-anchor="middle">3 · default</text><text class="s" x="706" y="96" text-anchor="middle">docs/configuration.md</text>
+  <path class="l" d="M254 83H296"/><text class="s" x="258" y="74">unset</text>
+  <path class="l" d="M560 83H602"/><text class="s" x="564" y="74">unset</text>
+  <text class="tag" x="24" y="160">OTHER KINDS</text>
+  <rect class="b" x="24" y="172" width="360" height="56" rx="10"/><text class="t" x="204" y="196" text-anchor="middle">Credentials</text><text class="s" x="204" y="214" text-anchor="middle">environment, else encrypted store (AES-256-GCM), write-only</text>
+  <rect class="b" x="404" y="172" width="300" height="56" rx="10"/><text class="t" x="554" y="196" text-anchor="middle">Bootstrap</text><text class="s" x="554" y="214" text-anchor="middle">environment only, read at start (host, port, DB)</text>
+  <text class="tag" x="24" y="262">WHICH VERSION A RUN USES</text>
+  <text class="s" x="24" y="284">A new run takes the active version; resume, revise, approve and reject keep the version the run started with.</text>
+</svg>
