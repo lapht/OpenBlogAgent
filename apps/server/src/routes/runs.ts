@@ -6,13 +6,13 @@ import { articleBriefSchema, formatBriefIssues, type ArticleBrief } from "@openb
 import { ZodError } from "zod";
 
 import { ApiError } from "../errors";
-import { createApiKeyGuard } from "../plugins/auth";
+import { createApiKeyGuard, type ApiKeyOption } from "../plugins/auth";
 import type { RunQueue } from "../run-queue";
 
 export interface RunRoutesOptions {
   application: Application;
   queue: RunQueue;
-  apiKey?: string;
+  apiKey?: ApiKeyOption;
 }
 
 const errorResponse = {

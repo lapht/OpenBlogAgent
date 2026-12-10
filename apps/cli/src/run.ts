@@ -5,6 +5,7 @@ import {
   BacklogError,
   createApplication,
   ResearchError,
+  rotateApiKey,
   type Application,
   type ApplicationOverrides,
   type ResearchService
@@ -110,6 +111,22 @@ export async function runCli(options: RunCliOptions = {}): Promise<number> {
         OPENBLOG_MEMORY_DB_PATH: workspace.dbPath
       });
       overrides = { ...overrides, publishers: [createDryRunPublisher(dryId)] };
+    }
+
+    if (command.name === "api-key") {
+      // Needs no provider or database: only the key file in the data directory.
+      const rotated = rotateApiKey(config);
+      emit(
+        {
+          command: "api-key",
+          status: "ok",
+          exitCode: EXIT.ok,
+          apiKey: rotated.key,
+          path: rotated.path
+        },
+        `New API key (stored in ${rotated.path}; the running server picks it up on its next request):\n\n  ${rotated.key}\n`
+      );
+      return EXIT.ok;
     }
 
     const app = await createApplication(config, overrides);

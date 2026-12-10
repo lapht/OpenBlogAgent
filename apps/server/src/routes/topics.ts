@@ -10,11 +10,11 @@ import {
 } from "@openblog/app";
 
 import { ApiError } from "../errors";
-import { createApiKeyGuard } from "../plugins/auth";
+import { createApiKeyGuard, type ApiKeyOption } from "../plugins/auth";
 
 export interface TopicRoutesOptions {
   application: Application;
-  apiKey?: string;
+  apiKey?: ApiKeyOption;
 }
 
 const errorResponse = {

@@ -14,6 +14,7 @@ Run after `npm run build` as `npm start -- <command>` (or `openblog <command>` f
 | `reject <id>`      | Close a stored article as rejected, for good; `--reason "why"` is required                        |
 | `revise <id>`      | Send a stored article back to the writer; `--feedback "what to change"` is required               |
 | `list`             | The 20 most recent runs, newest first, with status, failed step, total tokens and cost            |
+| `api-key rotate`   | Replace the server's generated API key and print the new one                                      |
 
 Options: `--dry-run`, `--publisher <id>`, `--force`, `--recover-stale` (`list` only: mark runs with no activity for `OPENBLOG_RUN_STALE_AFTER_MINUTES` as `interrupted` first, logging how many), `--json`, `--help`, and for `generate` the brief options `--brief <file>` (YAML or JSON), `--language`, `--audience`, `--tone`, `--keyword`, `--min-words`, `--max-words`, `--notes`, `--source <url>` (repeatable) (flags override the file; see the README). An invalid brief exits `64` before any provider call; `--dry-run` and `--json` show the effective brief. `--dry-run` runs everything except the publish call, on a throwaway copy of the database: nothing is stored, written or sent, and earlier runs are still visible to duplicate checks, `resume` and `approve`.
 
@@ -75,9 +76,18 @@ With `--json`, stdout holds exactly one JSON object and nothing else (logs go to
 
 ## HTTP API
 
-`npm run build`, then `node apps/server/dist/main.js` (or `npm run dev`). The server wires the same application as the CLI (`createApplication`), so a run started over HTTP is stored, resumable and approvable exactly like a CLI run, and the two share the SQLite store. Set `OPENBLOG_API_KEY` first: the run endpoints answer `503 api_disabled` without it, and `401 unauthorized` when the key is missing or wrong. `/health`, `/version` and `/openapi.json` are public.
+`npm run build`, then `node apps/server/dist/main.js` (or `npm run dev`). The server wires the same application as the CLI (`createApplication`), so a run started over HTTP is stored, resumable and approvable exactly like a CLI run, and the two share the SQLite store. Every endpoint except `/health`, `/version` and `/openapi.json` needs the API key, sent as `Authorization: Bearer <key>` or `X-API-Key: <key>` (never a cookie); a missing or wrong key is `401 unauthorized`.
 
-Send the key as `Authorization: Bearer <key>` or `X-API-Key: <key>`.
+### Local-first protection
+
+The server is single-user and has no accounts (ADR-047). What keeps other sites and other machines out:
+
+- **Loopback by default.** It listens on `OPENBLOG_HOST` (`127.0.0.1`). The Docker image listens on `0.0.0.0` inside the container, and Compose publishes the port on `127.0.0.1` of the host (`OPENBLOG_PUBLISH_ADDRESS`).
+- **API key.** `OPENBLOG_API_KEY` if set (it always wins). Otherwise the first start generates one, stores it in `OPENBLOG_DATA_DIR/api-key` (mode `0600`; in Docker the `openblog-data` volume) and prints it once on stderr. `GET /setup/api-key` returns it once more, only to a client on the same machine (TCP peer on loopback), only for a key generated at this start, and only once; it is what the dashboard's first-run screen uses. Later, read the file. `openblog api-key rotate` replaces it (refused while `OPENBLOG_API_KEY` is set); a running server uses the new key on its next request.
+- **`Host` allowlist.** Requests whose `Host` is not `localhost`, `127.0.0.1`, `[::1]` or a name in `OPENBLOG_ALLOWED_HOSTS` get `421 host_not_allowed`, even with a valid key. This defeats DNS rebinding, where a hostile page makes the browser call `http://attacker.example:3000` that resolves to `127.0.0.1`.
+- **Browser headers.** Every response carries a `Content-Security-Policy` that allows only same-origin scripts and `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `X-Content-Type-Options: nosniff`. CORS stays closed unless `OPENBLOG_CORS_ORIGINS` lists origins.
+
+To reach the server from another machine on purpose: listen on `0.0.0.0` (`OPENBLOG_HOST`, or `OPENBLOG_PUBLISH_ADDRESS=0.0.0.0` with Compose), add the name or address clients use to `OPENBLOG_ALLOWED_HOSTS` (e.g. `blog.lan,192.168.1.20`), and put TLS in front (a reverse proxy): the key travels in a header and plain HTTP exposes it on the network.
 
 | Endpoint                  | Does                                                                                                                                                                                                                                                                                                 |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

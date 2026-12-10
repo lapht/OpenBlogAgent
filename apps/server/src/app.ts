@@ -6,8 +6,14 @@ import type { Application } from "@openblog/app";
 import { getPinoLogger, logger } from "@openblog/logger";
 import { DEFAULT_REQUEST_ID_HEADER, OPENBLOG_NAME, OPENBLOG_VERSION } from "@openblog/shared";
 
+import type { ApiKeyOption } from "./plugins/auth";
 import { registerCors } from "./plugins/cors";
 import { registerErrorHandler } from "./plugins/error-handler";
+import {
+  registerFirstRunRoute,
+  registerHostAllowlist,
+  registerSecurityHeaders
+} from "./plugins/local-first";
 import { registerHealthRoute } from "./routes/health";
 import { registerRunRoutes } from "./routes/runs";
 import { registerTopicRoutes } from "./routes/topics";
@@ -24,8 +30,12 @@ export interface BuildServerOptions {
   version?: VersionPayload;
   /** Application built by `createApplication`; disposed when the server closes. */
   application?: Application;
-  /** Key the run endpoints require. Without it they answer 503 instead of running open. */
-  apiKey?: string;
+  /** Key the run endpoints require (or a function returning the current one). Without it they answer 503. */
+  apiKey?: ApiKeyOption;
+  /** `Host` names answered besides localhost, 127.0.0.1 and ::1; any other gets 421. */
+  allowedHosts?: string[];
+  /** A key generated at this start, shown once by `GET /setup/api-key` to a loopback client. */
+  firstRunApiKey?: string;
   /** Origins allowed to call the server from a browser; none by default. */
   corsOrigins?: string[];
   /** Runs executed at once, and runs allowed to wait for a free slot. */
@@ -60,6 +70,9 @@ export const buildServer = async (options?: BuildServerOptions): Promise<Fastify
   });
 
   registerErrorHandler(app);
+  // Before anything else answers: a foreign Host is refused even with a valid key (ADR-047).
+  registerHostAllowlist(app, options?.allowedHosts ?? []);
+  registerSecurityHeaders(app);
   await registerCors(app, options?.corsOrigins);
 
   await app.register(swagger, {
@@ -76,6 +89,7 @@ export const buildServer = async (options?: BuildServerOptions): Promise<Fastify
 
   registerHealthRoute(app);
   registerVersionRoute(app, version);
+  registerFirstRunRoute(app, options?.firstRunApiKey);
 
   if (application) {
     // Encapsulated so the API key guard covers the run routes only, not /health or /version.

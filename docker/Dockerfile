@@ -24,7 +24,8 @@ LABEL org.opencontainers.image.title="OpenBlogAgent" \
 WORKDIR /app
 ENV NODE_ENV=production \
     OPENBLOG_MEMORY_DB_PATH=/app/data/openblog-memory.db \
-    OPENBLOG_OUTPUT_DIR=/app/output/articles
+    OPENBLOG_OUTPUT_DIR=/app/output/articles \
+    OPENBLOG_HOST=0.0.0.0
 # The workspace links point into apps/ and packages/, so both trees (with their dist folders) must ship.
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/node_modules ./node_modules
