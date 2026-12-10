@@ -45,6 +45,8 @@ jobs:
       - name: Dashboard in a browser
         if: matrix.node-version == 22
         run: |
+          # A stale package index makes --with-deps fail on missing font packages.
+          sudo apt-get update -qq
           npx playwright-core install --with-deps --only-shell chromium
           npm run test:browser
       - run: npm run test:coverage
