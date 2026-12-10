@@ -224,4 +224,56 @@ Migrations run automatically when a command opens the database; keep a backup be
 
 ## Docker
 
-See the README for building and running. The image runs the CLI as an unprivileged user; data and output live in the `openblog-data` and `openblog-output` volumes and survive container recreation. The container cannot reach an Ollama on the host at `127.0.0.1`: Compose sets `OLLAMA_BASE_URL` to `host.docker.internal`.
+The image `ghcr.io/lapht/openblogagent` (`linux/amd64` and `linux/arm64`) runs the CLI by default and the HTTP server with the `server` argument (ADR-046). It runs as an unprivileged user; data and output live in the `openblog-data` and `openblog-output` volumes and survive container recreation. The container cannot reach an Ollama on the host at `127.0.0.1`: Compose sets `OLLAMA_BASE_URL` to `host.docker.internal`.
+
+### Install from the image
+
+```bash
+git clone https://github.com/lapht/OpenBlogAgent.git && cd OpenBlogAgent   # for docker/docker-compose.yml
+cp .env.example .env                                                        # then fill in providers and publishers
+docker compose -f docker/docker-compose.yml pull
+docker compose -f docker/docker-compose.yml run --rm openblog generate "Why caching matters"
+docker compose -f docker/docker-compose.yml --profile server up -d server   # API on http://127.0.0.1:3000
+```
+
+Compose variables (shell or `.env`, not read by the application):
+
+| Variable                   | Default                              | Meaning                                                                                        |
+| -------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `OPENBLOG_IMAGE`           | `ghcr.io/lapht/openblogagent:latest` | Image of every service; pin a version (`…:0.3.0`) or use a local build (`openblogagent:local`) |
+| `OPENBLOG_PUBLISH_ADDRESS` | `127.0.0.1`                          | Host address the server port is published on; `0.0.0.0` exposes it to the network              |
+| `OPENBLOG_PUBLISH_PORT`    | `3000`                               | Host port of the server                                                                        |
+
+Without Compose: `docker run --rm -v openblog-data:/app/data ghcr.io/lapht/openblogagent:0.3.0 list`, or `docker run -d -p 127.0.0.1:3000:3000 -v openblog-data:/app/data ghcr.io/lapht/openblogagent:0.3.0 server`. `docker run … --version` prints the version.
+
+To build from source instead: `OPENBLOG_IMAGE=openblogagent:local docker compose -f docker/docker-compose.yml build`, then keep `OPENBLOG_IMAGE=openblogagent:local` for the other commands.
+
+### Upgrade
+
+1. Read the release notes (GitHub Releases, or `CHANGELOG.md`) for anything marked as a breaking change.
+2. Back up the data volume (below).
+3. `docker compose -f docker/docker-compose.yml pull`, then `docker compose -f docker/docker-compose.yml --profile server up -d` (and the `scheduler` profile if you use it).
+
+The volumes are kept, and migrations run when the new version opens the database. CI checks that a server recreated on a new image keeps its database. To go back, pin the previous version in `OPENBLOG_IMAGE` and restore the backup taken before the upgrade: a migrated database is not guaranteed to work with an older version.
+
+### Back up the data volume
+
+With no OpenBlogAgent container running:
+
+```bash
+docker compose -f docker/docker-compose.yml --profile server --profile scheduler stop
+docker run --rm -v openblog-data:/data -v "$PWD/backup:/backup" debian:bookworm-slim \
+  tar czf "/backup/openblog-data-$(date +%F).tgz" -C /data .
+```
+
+Restore with `tar xzf … -C /data` into an empty volume. Back up `openblog-output` the same way if the Markdown publisher writes there.
+
+## Releasing
+
+One version for the whole monorepo, [Semantic Versioning](https://semver.org/) (ADR-046). Packages are not published to npm; the image and the GitHub Release are the deliverables.
+
+1. Move the `Unreleased` entries of `CHANGELOG.md` under `## [X.Y.Z] - YYYY-MM-DD`.
+2. `npm run version:set -- X.Y.Z` (root, every workspace and the lockfile), then commit and merge to `main`.
+3. Tag the merge commit and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+
+The `Release` workflow then runs the CI checks, fails if the tag is not the package version, checks that the image reports that version (`--version` and `GET /version`), pushes `ghcr.io/lapht/openblogagent:X.Y.Z` (and `:latest`) for `amd64` and `arm64`, and creates the GitHub Release with the changelog section as notes. A pre-release tag (`vX.Y.Z-rc.1`, after `version:set -- X.Y.Z-rc.1`) pushes only its own tag, is marked as a pre-release, and takes the `Unreleased` section if it has none of its own. A manual run of the workflow, or a pull request that changes it, the Dockerfile or the release scripts, is a dry run: it builds both architectures and checks the version, and pushes nothing. `npm run check:version` (also in CI) fails when the workspaces disagree.

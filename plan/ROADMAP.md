@@ -47,6 +47,6 @@ Build a robust, open and extensible platform for automated blog operations.
 
 ## Phase 6 - Production Readiness
 
-- [ ] Release automation
-- [ ] Versioning policy and package publishing
+- [x] Release automation (multi-arch image on GHCR, GitHub Release)
+- [x] Versioning policy (one SemVer version; no npm publishing)
 - [ ] Security hardening and SLO monitoring

@@ -86,14 +86,14 @@ examples/
 
 ## Docker
 
-The image runs the CLI (ADR-022). Data and generated articles live in named volumes, and `.env` is read if present:
+Released images are on GHCR (`ghcr.io/lapht/openblogagent:<version>`, `amd64` and `arm64`). The image runs the CLI, or the server with `server` (ADR-046). Data and generated articles live in named volumes, and `.env` is read if present:
 
 ```bash
-docker compose -f docker/docker-compose.yml build
 docker compose -f docker/docker-compose.yml run --rm openblog generate "Why caching matters"
+docker compose -f docker/docker-compose.yml --profile server up -d server   # http://127.0.0.1:3000
 ```
 
-To use the server instead: `docker run --rm -p 3000:3000 --entrypoint node openblogagent:local apps/server/dist/main.js`.
+To build the image from source: `OPENBLOG_IMAGE=openblogagent:local docker compose -f docker/docker-compose.yml build` (keep `OPENBLOG_IMAGE` set for the other commands). Install, upgrade, backups and releasing: [Operations](docs/operations.md#docker).
 
 ## Server Endpoints
 
