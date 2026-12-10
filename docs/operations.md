@@ -6,15 +6,20 @@ How to run, inspect, recover and back up OpenBlogAgent. Settings are in [Configu
 
 Run after `npm run build` as `npm start -- <command>` (or `openblog <command>` from the `bin` of `apps/cli`, or inside Docker).
 
-| Command            | What it does                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------- |
-| `generate <topic>` | Plan, write, edit, add SEO metadata, check quality, classify and publish as the policy allows     |
-| `resume <id>`      | Continue a `failed` or `interrupted` run from its last good step; finished steps are not repeated |
-| `approve <id>`     | Publish a stored article live; `--override "reason"` if it failed the quality gate                |
-| `reject <id>`      | Close a stored article as rejected, for good; `--reason "why"` is required                        |
-| `revise <id>`      | Send a stored article back to the writer; `--feedback "what to change"` is required               |
-| `list`             | The 20 most recent runs, newest first, with status, failed step, total tokens and cost            |
-| `api-key rotate`   | Replace the server's generated API key and print the new one                                      |
+| Command              | What it does                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| `generate <topic>`   | Plan, write, edit, add SEO metadata, check quality, classify and publish as the policy allows     |
+| `resume <id>`        | Continue a `failed` or `interrupted` run from its last good step; finished steps are not repeated |
+| `approve <id>`       | Publish a stored article live; `--override "reason"` if it failed the quality gate                |
+| `reject <id>`        | Close a stored article as rejected, for good; `--reason "why"` is required                        |
+| `revise <id>`        | Send a stored article back to the writer; `--feedback "what to change"` is required               |
+| `list`               | The 20 most recent runs, newest first, with status, failed step, total tokens and cost            |
+| `api-key rotate`     | Replace the server's generated API key and print the new one                                      |
+| `config show`        | Effective settings with source (`env`, `stored`, `default`); secrets masked                       |
+| `config set <K> <V>` | Store a runtime setting as a new settings version (`--note "why"`); the next run uses it          |
+| `config unset <K>`   | Remove a stored runtime setting (new version)                                                     |
+| `config history`     | Stored settings versions, newest first, with author and note                                      |
+| `config export`      | The stored settings as JSON; `config import <file>` stores a JSON/YAML file as a new version      |
 
 Options: `--dry-run`, `--publisher <id>`, `--force`, `--recover-stale` (`list` only: mark runs with no activity for `OPENBLOG_RUN_STALE_AFTER_MINUTES` as `interrupted` first, logging how many), `--json`, `--help`, and for `generate` the brief options `--brief <file>` (YAML or JSON), `--language`, `--audience`, `--tone`, `--keyword`, `--min-words`, `--max-words`, `--notes`, `--source <url>` (repeatable) (flags override the file; see the README). An invalid brief exits `64` before any provider call; `--dry-run` and `--json` show the effective brief. `--dry-run` runs everything except the publish call, on a throwaway copy of the database: nothing is stored, written or sent, and earlier runs are still visible to duplicate checks, `resume` and `approve`.
 

@@ -15,6 +15,7 @@ import { OPENBLOG_VERSION } from "@openblog/shared";
 import { articleBriefSchema, formatBriefIssues } from "@openblog/types";
 
 import { HELP, parseCommand, UsageError, type ParsedCommand } from "./args";
+import { runConfigCommand } from "./config-command";
 import { createDryRunPublisher, prepareDryRunWorkspace, type DryRunWorkspace } from "./dry-run";
 import {
   EXIT,
@@ -93,23 +94,31 @@ export async function runCli(options: RunCliOptions = {}): Promise<number> {
 
   try {
     const source = { ...(options.env ?? process.env) };
-    let config = loadEnv(source);
+    // The variables the configuration is loaded from; they lock their fields over stored settings.
+    let environment: Record<string, string | undefined> = source;
+    let config = loadEnv(environment);
     let overrides = options.overrides;
 
     // --publisher wins over OPENBLOG_DEFAULT_PUBLISHER; a dry run needs a name for its stand-in.
     const publisherId = flags.publisher ?? config.OPENBLOG_DEFAULT_PUBLISHER;
     if (flags.publisher) {
-      config = loadEnv({ ...source, OPENBLOG_DEFAULT_PUBLISHER: flags.publisher });
+      environment = { ...environment, OPENBLOG_DEFAULT_PUBLISHER: flags.publisher };
+      config = loadEnv(environment);
+    }
+
+    if (command.name === "config") {
+      return await runConfigCommand(command, config, environment, emit);
     }
 
     if (flags.dryRun && command.name !== "list" && command.name !== "topics") {
       const dryId = publisherId ?? "markdown";
       workspace = prepareDryRunWorkspace(config);
-      config = loadEnv({
-        ...source,
+      environment = {
+        ...environment,
         OPENBLOG_DEFAULT_PUBLISHER: dryId,
         OPENBLOG_MEMORY_DB_PATH: workspace.dbPath
-      });
+      };
+      config = loadEnv(environment);
       overrides = { ...overrides, publishers: [createDryRunPublisher(dryId)] };
     }
 
@@ -129,7 +138,7 @@ export async function runCli(options: RunCliOptions = {}): Promise<number> {
       return EXIT.ok;
     }
 
-    const app = await createApplication(config, overrides);
+    const app = await createApplication(config, { ...overrides, environment });
     try {
       switch (command.name) {
         case "list": {

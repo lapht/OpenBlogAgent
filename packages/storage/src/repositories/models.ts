@@ -35,6 +35,8 @@ export interface WorkflowRecord {
   isDuplicate: boolean;
   duplicateOfWorkflowId: Identifier | null;
   metadata: Record<string, unknown>;
+  /** The stored settings version the run started with; null when none was stored (ADR-048). */
+  settingsVersion?: number | null;
   errorMessage: string | null;
   errorCode: string | null;
   failedStep: string | null;

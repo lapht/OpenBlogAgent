@@ -1,6 +1,20 @@
 # Configuration
 
-All runtime configuration comes from environment variables, validated at start-up by `loadEnv()` in `packages/config` (Zod). A `.env` file in the working directory is loaded automatically; copy [`.env.example`](../.env.example) to start. An invalid value stops the command with a message naming the variable (never its value).
+Configuration comes from environment variables, validated by `loadEnv()` in `packages/config` (Zod), and from stored runtime settings (below). A `.env` file in the working directory is loaded automatically; copy [`.env.example`](../.env.example) to start. An invalid value stops the command with a message naming the variable (never its value).
+
+## Bootstrap, runtime and stored settings
+
+Every variable on this page is one of three kinds (ADR-048):
+
+- **Bootstrap**, environment only, never stored, read at start: `OPENBLOG_APP_NAME`, `OPENBLOG_ENV`, `OPENBLOG_PORT`, `OPENBLOG_HOST`, `OPENBLOG_ALLOWED_HOSTS`, `OPENBLOG_DATA_DIR`, `OPENBLOG_LOG_LEVEL`, `OPENBLOG_LOG_PRETTY`, `OPENBLOG_MEMORY_DB_PATH`, `OPENBLOG_API_KEY`, `OPENBLOG_CORS_ORIGINS`, `OPENBLOG_API_CONCURRENCY`, `OPENBLOG_API_QUEUE_SIZE`, `OPENBLOG_RUN_STALE_AFTER_MINUTES`. Changing one needs a restart.
+- **Credentials** (the secrets listed below): environment only for now, never stored.
+- **Runtime**: everything else (providers and models, publishers and default publisher, publication policy, taxonomy, quality and review thresholds, budgets, duplicates, content language, research sources, fetcher, scheduler limits, notifications, prompt overrides, internal links, grounded generation). These can also be **stored** in the database with `openblog config set` and change without a restart.
+
+Precedence, field by field: an environment variable that is set (non-empty) **wins and locks the field** (a stored value is ignored and `config set` refuses it); otherwise the value of the active stored version; otherwise the default on this page. `openblog config show` prints every field with its source (`env`, `stored`, `default`), kind and lock, secrets as `(set)`/`(unset)`.
+
+Stored settings are versioned (`settings_versions` table): every `config set`, `config unset` or `config import` writes a new version with its time, author and `--note`, and the latest is active. A value is validated with the same Zod schema before it is written; an invalid one is refused with the reason and nothing is stored. Each run records the version it started with (`settingsVersion` in `list --json` and `GET /runs/{id}`; `null` when nothing was stored). A new run uses the active version; `resume`, `revise`, `approve` and `reject` use the run's own version (under the current environment); runs in progress are never affected. The server picks up a new version on its next request; there is nothing to restart.
+
+Files referenced by settings (`OPENBLOG_TAXONOMY_FILE`, `OPENBLOG_RESEARCH_SOURCES_FILE`, `OPENBLOG_PROMPTS_DIR`) keep working: the setting stores the path, the file holds the content. `openblog config export` prints the stored values as JSON and `openblog config import <file>` (JSON or YAML, `KEY: value`) stores a file as a new version, so a whole configuration can be moved between installations.
 
 `npm run check:docs` fails if a variable of the schema is missing from this page or from `.env.example`.
 

@@ -13,6 +13,7 @@ interface WorkflowRow {
   is_duplicate: number;
   duplicate_of_workflow_id: string | null;
   metadata_json: string | null;
+  settings_version: number | null;
   error_message: string | null;
   error_code: string | null;
   failed_step: string | null;
@@ -37,6 +38,7 @@ export class WorkflowRepository implements IRepositoryContract<WorkflowRecord> {
           is_duplicate,
           duplicate_of_workflow_id,
           metadata_json,
+          settings_version,
           error_message,
           error_code,
           failed_step,
@@ -64,6 +66,7 @@ export class WorkflowRepository implements IRepositoryContract<WorkflowRecord> {
           is_duplicate,
           duplicate_of_workflow_id,
           metadata_json,
+          settings_version,
           error_message,
           error_code,
           failed_step,
@@ -71,7 +74,7 @@ export class WorkflowRepository implements IRepositoryContract<WorkflowRecord> {
           completed_at,
           created_at,
           updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           name = excluded.name,
           topic = excluded.topic,
@@ -80,6 +83,7 @@ export class WorkflowRepository implements IRepositoryContract<WorkflowRecord> {
           is_duplicate = excluded.is_duplicate,
           duplicate_of_workflow_id = excluded.duplicate_of_workflow_id,
           metadata_json = excluded.metadata_json,
+          settings_version = excluded.settings_version,
           error_message = excluded.error_message,
           error_code = excluded.error_code,
           failed_step = excluded.failed_step,
@@ -96,6 +100,7 @@ export class WorkflowRepository implements IRepositoryContract<WorkflowRecord> {
         model.isDuplicate ? 1 : 0,
         model.duplicateOfWorkflowId,
         JSON.stringify(model.metadata),
+        model.settingsVersion ?? null,
         model.errorMessage,
         model.errorCode,
         model.failedStep,
@@ -197,6 +202,7 @@ export class WorkflowRepository implements IRepositoryContract<WorkflowRecord> {
       isDuplicate: row.is_duplicate === 1,
       duplicateOfWorkflowId: row.duplicate_of_workflow_id,
       metadata: row.metadata_json ? (JSON.parse(row.metadata_json) as Record<string, unknown>) : {},
+      settingsVersion: row.settings_version ?? null,
       errorMessage: row.error_message,
       errorCode: row.error_code,
       failedStep: row.failed_step,

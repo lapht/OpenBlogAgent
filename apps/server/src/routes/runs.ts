@@ -92,6 +92,10 @@ const runSummary = {
     failedStep: { type: ["string", "null"] },
     errorCode: { type: ["string", "null"] },
     createdAt: { type: "string" },
+    settingsVersion: {
+      type: ["integer", "null"],
+      description: "Stored settings version the run started with; null without stored settings."
+    },
     totalTokens: { type: "number" },
     costUsd: { type: "number" },
     review,

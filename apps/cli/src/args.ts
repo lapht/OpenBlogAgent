@@ -20,7 +20,8 @@ export const COMMANDS = [
   "research",
   "topics",
   "schedule",
-  "api-key"
+  "api-key",
+  "config"
 ] as const;
 export type CommandName = (typeof COMMANDS)[number];
 
@@ -43,6 +44,8 @@ export interface CliOptions {
   useEnrichment: boolean;
   /** How many candidates to enrich (topics enrich only). */
   top?: number;
+  /** Why the settings change (config set|unset|import only). */
+  note?: string;
 }
 
 export const CANDIDATE_STATUS_FLAGS = ["new", "accepted", "dropped", "used"] as const;
@@ -60,6 +63,10 @@ export type ParsedCommand =
   | { name: "research"; action: "collect"; options: CliOptions }
   | { name: "schedule"; action: "run-once"; options: CliOptions }
   | { name: "api-key"; action: "rotate"; options: CliOptions }
+  | { name: "config"; action: "show" | "history" | "export"; options: CliOptions }
+  | { name: "config"; action: "set"; key: string; value: string; options: CliOptions }
+  | { name: "config"; action: "unset"; key: string; options: CliOptions }
+  | { name: "config"; action: "import"; file: string; options: CliOptions }
   | { name: "topics"; action: "list"; status?: CandidateStatusFlag; options: CliOptions }
   | { name: "topics"; action: "accept"; id: string; brief?: CandidateBrief; options: CliOptions }
   | { name: "topics"; action: "drop"; id: string; reason?: string; options: CliOptions }
@@ -97,6 +104,12 @@ Commands:
   topics drop <id>     Drop a candidate (--reason "why")
   topics generate <id> Generate an article from a candidate (brief options override the stored brief)
   api-key rotate       Replace the server's generated API key (not one set by OPENBLOG_API_KEY)
+  config show          Effective settings with their source (env, stored, default); secrets masked
+  config set <K> <V>   Store a runtime setting (a new settings version; the next run uses it)
+  config unset <K>     Remove a stored runtime setting
+  config history       Stored settings versions, newest first
+  config export        Print the stored settings as JSON (config import reads it back)
+  config import <file> Store a JSON or YAML file of settings as a new version
   schedule run-once    Do the next unit of work for cron: pick the best accepted candidate and run it (--collect first)
 
 Options:
@@ -110,6 +123,7 @@ Options:
   --top <n>            How many candidates to enrich (topics enrich only)
   --use-enrichment     Put the proposed keyword and angle in the brief (topics accept only)
   --collect            Read the research sources first (schedule run-once only)
+  --note <text>        Why the settings change (config set, unset and import only)
   --recover-stale      Mark runs idle for OPENBLOG_RUN_STALE_AFTER_MINUTES as interrupted (list only)
   --json               Print one JSON summary object on stdout; logs always go to stderr
 
@@ -158,6 +172,7 @@ export function parseCommand(argv: string[]): ParsedCommand {
         feedback: { type: "string" },
         status: { type: "string" },
         collect: { type: "boolean" },
+        note: { type: "string" },
         top: { type: "string" },
         "use-enrichment": { type: "boolean" },
         "recover-stale": { type: "boolean" },
@@ -187,7 +202,8 @@ export function parseCommand(argv: string[]): ParsedCommand {
     feedback: values.feedback,
     recoverStale: values["recover-stale"] ?? false,
     collect: values.collect ?? false,
-    useEnrichment: values["use-enrichment"] ?? false
+    useEnrichment: values["use-enrichment"] ?? false,
+    note: values.note
   };
 
   if (values.help) {
@@ -238,6 +254,12 @@ export function parseCommand(argv: string[]): ParsedCommand {
   }
   if (values.top !== undefined && !(name === "topics" && rest[0] === "enrich")) {
     throw new UsageError("--top only applies to topics enrich");
+  }
+  if (
+    options.note !== undefined &&
+    !(name === "config" && ["set", "unset", "import"].includes(rest[0] ?? ""))
+  ) {
+    throw new UsageError("--note only applies to config set, unset and import");
   }
   if (options.collect && name !== "schedule") {
     throw new UsageError("--collect only applies to schedule run-once");
@@ -291,6 +313,27 @@ export function parseCommand(argv: string[]): ParsedCommand {
         throw new UsageError("api-key takes one subcommand: rotate");
       }
       return { name: "api-key", action: "rotate", options };
+    }
+    case "config": {
+      const [action, ...args] = rest;
+      switch (action) {
+        case "show":
+        case "history":
+        case "export":
+          if (args.length > 0) throw new UsageError(`config ${action} takes no arguments`);
+          return { name: "config", action, options };
+        case "set":
+          if (args.length !== 2) throw new UsageError("config set takes a key and a value");
+          return { name: "config", action, key: args[0]!, value: args[1]!, options };
+        case "unset":
+          if (args.length !== 1) throw new UsageError("config unset takes one key");
+          return { name: "config", action, key: args[0]!, options };
+        case "import":
+          if (args.length !== 1) throw new UsageError("config import takes one file");
+          return { name: "config", action, file: args[0]!, options };
+        default:
+          throw new UsageError("config takes one of: show, set, unset, history, export, import");
+      }
     }
     case "topics": {
       const [action, ...args] = rest;

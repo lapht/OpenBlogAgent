@@ -19,7 +19,8 @@ const bootstrap = async (): Promise<void> => {
   logger.info("API key ready", { source: apiKey.source, path: apiKey.path });
 
   // The same wiring the CLI uses, so a run over HTTP behaves like one from the command line.
-  const application = await createApplication(env);
+  // With the raw environment, stored runtime settings apply and env variables lock their fields.
+  const application = await createApplication(env, { environment: process.env });
 
   // Runs queued or executing when the previous process died would stay active forever.
   const recovered = await application.recoverStaleRuns();
