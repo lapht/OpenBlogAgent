@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -379,6 +379,15 @@ describe("HTTP API", () => {
     });
     expect(resume.statusCode).toBe(409);
 
+    const queue = await app.inject({ method: "GET", url: "/runs/queue", headers: auth });
+    expect(queue.json()).toEqual({
+      running: 1,
+      waiting: 0,
+      concurrency: 1,
+      maxQueued: 0,
+      active: [first.json().workflowId]
+    });
+
     release();
     expect((await waitForRun(app, first.json().workflowId)).status).toBe("awaiting_approval");
   });
@@ -423,7 +432,9 @@ describe("HTTP API", () => {
         "/runs/{id}/resume",
         "/runs/{id}/approve",
         "/runs/{id}/reject",
-        "/runs/{id}/revise"
+        "/runs/{id}/revise",
+        "/runs/{id}/article",
+        "/runs/queue"
       ])
     );
   });
@@ -486,5 +497,90 @@ describe("HTTP API", () => {
         "notes"
       ])
     );
+  });
+
+  it("returns the brief, the stored article and the quality gate result of a run", async () => {
+    const app = await server(fakeProvider());
+    const { workflowId } = (
+      await app.inject({
+        method: "POST",
+        url: "/runs",
+        headers: auth,
+        payload: { topic: "Preview", targetKeyword: "preview", language: "it" }
+      })
+    ).json();
+    await waitForRun(app, workflowId);
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/runs/${workflowId}/article`,
+      headers: auth
+    });
+
+    expect(response.statusCode).toBe(200);
+    const view = response.json();
+    expect(view).toMatchObject({
+      workflowId,
+      // The fake article does not use the keyword: the gate parks it for review.
+      status: "needs_review",
+      brief: { topic: "Preview", targetKeyword: "preview", language: "it" },
+      article: {
+        title: "A title",
+        slug: "a-title",
+        category: "News",
+        tags: ["alpha"],
+        markdown: expect.stringContaining("Edited body"),
+        seo: expect.objectContaining({ metaDescription: "A description" })
+      },
+      quality: { passed: false, violations: expect.any(Array) }
+    });
+    // A keyword missing from title and intro is a violation the reviewer has to see.
+    expect(view.quality.violations.map((violation: { code: string }) => violation.code)).toEqual(
+      expect.arrayContaining(["keyword_missing_in_title"])
+    );
+
+    const unknown = await app.inject({ method: "GET", url: "/runs/nope/article", headers: auth });
+    expect(unknown.statusCode).toBe(404);
+    const anonymous = await app.inject({ method: "GET", url: `/runs/${workflowId}/article` });
+    expect(anonymous.statusCode).toBe(401);
+  });
+
+  describe("dashboard", () => {
+    it("serves the built dashboard at / with the security headers, without a key", async () => {
+      const root = mkdtempSync(path.join(tmpdir(), "openblog-dash-"));
+      mkdirSync(path.join(root, "assets"));
+      writeFileSync(path.join(root, "index.html"), "<!doctype html><title>dash</title>");
+      writeFileSync(path.join(root, "assets", "main.js"), "export {};");
+      writeFileSync(path.join(root, "notes.txt"), "not served");
+      try {
+        const app = await server(fakeProvider(), { apiKey: API_KEY, dashboardRoot: root });
+
+        const page = await app.inject({ method: "GET", url: "/" });
+        expect(page.statusCode).toBe(200);
+        expect(page.headers["content-type"]).toContain("text/html");
+        expect(page.headers["content-security-policy"]).toContain("script-src 'self'");
+        expect(page.body).toContain("<title>dash</title>");
+
+        const script = await app.inject({ method: "GET", url: "/assets/main.js" });
+        expect(script.headers["content-type"]).toContain("text/javascript");
+
+        for (const url of [
+          "/notes.txt",
+          "/assets/../index.html.bak",
+          "/assets/%2e%2e/package.json"
+        ]) {
+          expect((await app.inject({ method: "GET", url })).statusCode).toBe(404);
+        }
+        // The page is public; the data behind it is not.
+        expect((await app.inject({ method: "GET", url: "/runs" })).statusCode).toBe(401);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it("serves no page when disabled", async () => {
+      const app = await server(fakeProvider(), { apiKey: API_KEY, dashboardRoot: false });
+      expect((await app.inject({ method: "GET", url: "/" })).statusCode).toBe(404);
+    });
   });
 });

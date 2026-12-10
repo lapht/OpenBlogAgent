@@ -433,6 +433,46 @@ export class MemoryService {
     };
   }
 
+  /** Brief, stored article and latest quality gate result of a run, or null if the id is unknown. */
+  async getRunArticle(workflowId: Identifier) {
+    const workflow = this.workflowRepository.getById(workflowId);
+    if (!workflow) {
+      return null;
+    }
+    const article = this.articleRepository.getByWorkflowId(workflowId);
+    const quality = this.stepRepository.latestOutputs([workflowId], "quality").get(workflowId) as
+      { qualityPassed?: boolean; qualityViolations?: Array<Record<string, unknown>> } | undefined;
+    const brief = workflow.metadata?.brief;
+    return {
+      workflowId: workflow.id,
+      status: workflow.status,
+      brief: brief && typeof brief === "object" ? (brief as Record<string, unknown>) : null,
+      article: article
+        ? {
+            title: article.title,
+            slug: article.slug,
+            category: article.category,
+            tags: article.tags,
+            markdown: article.editedMarkdown,
+            seo: article.seo,
+            reviewState: article.reviewState,
+            gatePassed: article.gatePassed
+          }
+        : null,
+      quality:
+        quality && typeof quality.qualityPassed === "boolean"
+          ? {
+              passed: quality.qualityPassed,
+              violations: (quality.qualityViolations ?? []).map((violation) => ({
+                code: String(violation.code),
+                severity: String(violation.severity),
+                message: String(violation.message)
+              }))
+            }
+          : null
+    };
+  }
+
   async getSteps(workflowId: Identifier): Promise<WorkflowStepRecord[]> {
     return this.stepRepository.getByWorkflowId(workflowId);
   }

@@ -264,6 +264,93 @@ export async function registerRunRoutes(
     async (request) => ({ runs: await application.listRuns(request.query.limit ?? 20) })
   );
 
+  app.get(
+    "/runs/queue",
+    {
+      schema: {
+        summary: "State of the run queue",
+        description:
+          "Runs executing and waiting in this server process, the limits, and the ids of the runs queued or executing.",
+        tags: ["runs"],
+        response: {
+          200: {
+            type: "object",
+            properties: {
+              running: { type: "integer" },
+              waiting: { type: "integer" },
+              concurrency: { type: "integer" },
+              maxQueued: { type: "integer" },
+              active: { type: "array", items: { type: "string" } }
+            },
+            required: ["running", "waiting", "concurrency", "maxQueued", "active"]
+          }
+        }
+      }
+    },
+    async () => ({ ...queue.stats, active: [...inFlight] })
+  );
+
+  app.get<{ Params: { id: string } }>(
+    "/runs/:id/article",
+    {
+      schema: {
+        summary: "Brief, stored article and quality gate result of a run",
+        description:
+          "What a reviewer reads before approving, rejecting or revising: the brief, the stored Markdown with SEO metadata, category and tags, and the violations of the latest quality gate. `article` is null until the run stored one.",
+        tags: ["runs"],
+        params: idParams,
+        response: {
+          200: {
+            type: "object",
+            properties: {
+              workflowId: { type: "string" },
+              status: { type: "string" },
+              brief: { type: ["object", "null"], additionalProperties: true },
+              article: {
+                type: ["object", "null"],
+                properties: {
+                  title: { type: ["string", "null"] },
+                  slug: { type: ["string", "null"] },
+                  category: { type: ["string", "null"] },
+                  tags: { type: "array", items: { type: "string" } },
+                  markdown: { type: "string" },
+                  seo: { type: "object", additionalProperties: true },
+                  reviewState: { type: "string" },
+                  gatePassed: { type: ["boolean", "null"] }
+                }
+              },
+              quality: {
+                type: ["object", "null"],
+                properties: {
+                  passed: { type: "boolean" },
+                  violations: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        code: { type: "string" },
+                        severity: { type: "string" },
+                        message: { type: "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          404: errorResponse
+        }
+      }
+    },
+    async (request) => {
+      const view = await application.getRunArticle(request.params.id);
+      if (!view) {
+        throw new ApiError(404, "not_found", `Run ${request.params.id} was not found`);
+      }
+      return view;
+    }
+  );
+
   app.get<{ Params: { id: string } }>(
     "/runs/:id",
     {

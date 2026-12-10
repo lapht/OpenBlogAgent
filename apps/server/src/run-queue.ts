@@ -29,6 +29,16 @@ export class RunQueue {
     return this.running + this.waiting.length + this.reserved;
   }
 
+  /** What the dashboard shows while it waits: jobs executing, jobs waiting, and the limits. */
+  get stats(): { running: number; waiting: number; concurrency: number; maxQueued: number } {
+    return {
+      running: this.running,
+      waiting: this.waiting.length + this.reserved,
+      concurrency: this.options.concurrency,
+      maxQueued: this.options.maxQueued
+    };
+  }
+
   /** Reserves a place, or returns null when the queue is full or closed. */
   reserve(): QueueSlot | null {
     if (this.closed || this.size >= this.options.concurrency + this.options.maxQueued) {

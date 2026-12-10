@@ -32,4 +32,5 @@ See [Memory and Persistence](memory.md) for details.
 ## Apps
 
 - `apps/cli`: the supported interface (`generate`, `resume`, `approve`, `reject`, `revise`, `list`); also the Docker image's entry point
-- `apps/server`: Fastify app exposing `GET /health`, `GET /version`, `/openapi.json` and the API-key protected `/runs` endpoints (`apps/server/src/routes/runs.ts`)
+- `apps/dashboard`: the web dashboard (ADR-051), plain TypeScript compiled to ES modules and static files that the server serves at `/`; it reaches the system only through the HTTP API (`src/api.ts`)
+- `apps/server`: Fastify app serving the dashboard and exposing `GET /health`, `GET /version`, `/openapi.json` and the API-key protected `/runs` endpoints (`apps/server/src/routes/runs.ts`)

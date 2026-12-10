@@ -5,6 +5,7 @@ import {
   type ArticleGenerationWorkflow,
   type LlmPort,
   type MemoryPort,
+  type StoredRunArticle,
   type StoredRunDetails,
   type StoredWorkflowSummary
 } from "@openblog/graph";
@@ -123,6 +124,8 @@ export interface Application {
   listRuns(limit?: number): Promise<StoredWorkflowSummary[]>;
   /** One stored run with its steps; null if the id is unknown. */
   getRun(workflowId: string): Promise<StoredRunDetails | null>;
+  /** Brief, stored article and latest quality gate result of a run; null if the id is unknown. */
+  getRunArticle(workflowId: string): Promise<StoredRunArticle | null>;
   /**
    * Marks runs abandoned by a dead process as `interrupted` so `resume` can pick them up.
    * Returns the ids; empty when the store cannot recover runs.
@@ -471,6 +474,9 @@ export async function createApplication(
     },
     async getRun(workflowId: string): Promise<StoredRunDetails | null> {
       return (await memory?.getRunDetails?.(workflowId)) ?? null;
+    },
+    async getRunArticle(workflowId: string): Promise<StoredRunArticle | null> {
+      return (await memory?.getRunArticle?.(workflowId)) ?? null;
     },
     async recoverStaleRuns(now?: Date): Promise<string[]> {
       return (await memory?.recoverStaleRuns?.(config.OPENBLOG_RUN_STALE_AFTER_MINUTES, now)) ?? [];

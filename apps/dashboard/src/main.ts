@@ -1,0 +1,139 @@
+import { createApiClient } from "./api.js";
+import type { ViewContext } from "./context.js";
+import { h, replaceChildren } from "./dom.js";
+import { createKeyStore, parseRoute, type KeyStorage } from "./state.js";
+import { renderNewRun } from "./views/new-run.js";
+import { renderRun } from "./views/run.js";
+import { renderRuns } from "./views/runs.js";
+import { renderSetup } from "./views/setup.js";
+
+const storage = ((): KeyStorage | undefined => {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+})();
+
+const keys = createKeyStore(storage);
+const api = createApiClient({ getKey: () => keys.get() });
+
+const main = document.getElementById("main")!;
+const toasts = document.getElementById("toasts")!;
+const signOut = document.getElementById("sign-out") as HTMLButtonElement;
+const version = document.getElementById("version")!;
+const themeButton = document.getElementById("theme") as HTMLButtonElement;
+
+let cleanups: Array<() => void> = [];
+const leave = (): void => {
+  for (const cleanup of cleanups) cleanup();
+  cleanups = [];
+};
+
+function toast(message: string, tone: "ok" | "bad" = "ok"): void {
+  const item = h(
+    "div",
+    { class: `toast ${tone}`, role: tone === "bad" ? "alert" : "status" },
+    message
+  );
+  toasts.append(item);
+  setTimeout(() => item.remove(), tone === "bad" ? 8000 : 4000);
+}
+
+const context: ViewContext = {
+  api,
+  keys,
+  toast,
+  navigate(hash) {
+    if (location.hash === hash) void render();
+    else location.hash = hash;
+  },
+  onLeave(cleanup) {
+    cleanups.push(cleanup);
+  },
+  track(poller) {
+    cleanups.push(() => poller.stop());
+    return poller;
+  },
+  unauthorized() {
+    keys.clear();
+    toast("The API key was refused; enter it again.", "bad");
+    void render();
+  }
+};
+
+async function render(): Promise<void> {
+  leave();
+  signOut.hidden = !keys.get();
+  if (!keys.get()) {
+    await renderSetup(main, context, () => void render());
+    return;
+  }
+  const route = parseRoute(location.hash);
+  document.querySelectorAll<HTMLAnchorElement>("nav a").forEach((link) => {
+    const current =
+      (route.name === "runs" || route.name === "run") && link.dataset.nav === "runs"
+        ? true
+        : route.name === "new-run" && link.dataset.nav === "new-run";
+    if (current) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  switch (route.name) {
+    case "runs":
+      renderRuns(main, context);
+      break;
+    case "new-run":
+      renderNewRun(main, context);
+      break;
+    case "run":
+      renderRun(main, context, route.id);
+      break;
+    default:
+      replaceChildren(
+        main,
+        h("h1", {}, "Not found"),
+        h("p", {}, h("a", { href: "#/runs" }, "Back to the runs"))
+      );
+  }
+  main.focus({ preventScroll: true });
+}
+
+// Theme: follows the system unless the viewer picked one; the choice stays in this browser.
+const THEMES = ["auto", "light", "dark"] as const;
+function applyTheme(theme: (typeof THEMES)[number]): void {
+  if (theme === "auto") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.dataset.theme = theme;
+  themeButton.textContent = `Theme: ${theme}`;
+  try {
+    storage?.setItem("openblog.theme", theme);
+  } catch {
+    // not remembered
+  }
+}
+let theme: (typeof THEMES)[number] = "auto";
+try {
+  const stored = storage?.getItem("openblog.theme");
+  if (stored === "light" || stored === "dark") theme = stored;
+} catch {
+  // default
+}
+applyTheme(theme);
+themeButton.addEventListener("click", () => {
+  theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]!;
+  applyTheme(theme);
+});
+
+signOut.addEventListener("click", () => {
+  keys.clear();
+  void render();
+});
+
+api
+  .version()
+  .then((info) => {
+    version.textContent = `v${info.version}`;
+  })
+  .catch(() => undefined);
+
+window.addEventListener("hashchange", () => void render());
+void render();

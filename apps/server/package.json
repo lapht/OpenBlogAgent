@@ -9,6 +9,7 @@
     "@fastify/swagger": "^9.9.2",
     "@openblog/app": "*",
     "@openblog/config": "*",
+    "@openblog/dashboard": "*",
     "@openblog/graph": "*",
     "@openblog/logger": "*",
     "@openblog/shared": "*",
