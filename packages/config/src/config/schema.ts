@@ -58,6 +58,8 @@ export const envSchema = z.object({
   OPENROUTER_SITE_NAME: optionalString(),
   OLLAMA_BASE_URL: optionalString(),
   OLLAMA_MODEL: optionalString(),
+  /** Model of Ollama embeddings. Unset: `nomic-embed-text`. */
+  OLLAMA_EMBEDDING_MODEL: optionalString(),
   /**
    * Providers tried in order, comma-separated: `openrouter`, `openai-compatible`, `ollama`. The next
    * one is used only when the current one is unavailable (ADR-050). An unconfigured one is skipped.
@@ -152,6 +154,13 @@ export const envSchema = z.object({
 
   /** Generate a topic, slug or title that was already published (same as passing `--force` on every run). */
   OPENBLOG_ALLOW_DUPLICATES: envBoolean(false),
+  /**
+   * Provider of embeddings for semantic duplicate detection (ADR-054): `none` (default, no extra
+   * calls), `ollama` or `openai-compatible`.
+   */
+  OPENBLOG_EMBEDDINGS_PROVIDER: z.enum(["none", "ollama", "openai-compatible"]).default("none"),
+  /** Cosine similarity from which a stored article makes a new one a semantic duplicate. */
+  OPENBLOG_DUPLICATE_SEMANTIC_THRESHOLD: z.coerce.number().gt(0).max(1).default(0.9),
 
   /** Stop a run that has used more than this many tokens (all steps and regenerations). Unset: no limit. */
   OPENBLOG_MAX_TOKENS_PER_RUN: z.preprocess(

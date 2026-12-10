@@ -15,6 +15,7 @@ import {
   createProviderChain,
   OllamaProvider,
   ProviderError,
+  type EmbeddingProvider,
   type TextGenerationProvider,
   OpenAICompatibleProvider,
   OpenRouterProvider
@@ -40,9 +41,16 @@ import { createConnectionTester, type ConnectionTester } from "./connections";
 import { createResearchService, type ResearchService } from "./research";
 import { createSchedulerService, type SchedulerService } from "./scheduler";
 import { createSettingsService, openSecrets, type SettingsService } from "./settings";
+import { createEmbeddingProvider, createSemanticIndex, type SemanticIndex } from "./semantic";
 import { loadStaticTaxonomy } from "./taxonomy";
 
 export { loadStaticTaxonomy, type StaticTaxonomy } from "./taxonomy";
+export {
+  cosineSimilarity,
+  createEmbeddingProvider,
+  createSemanticIndex,
+  type SemanticIndex
+} from "./semantic";
 export { createContentFetcherFromConfig } from "./fetcher";
 export {
   ConnectionTestError,
@@ -120,6 +128,11 @@ export interface ApplicationOverrides {
   /** The clock research scoring and decisions use (tests). */
   clock?: () => Date;
   /**
+   * Replaces the embeddings provider of `OPENBLOG_EMBEDDINGS_PROVIDER` (tests); `model` is the
+   * model id the vectors are stored with. Used only when the setting is not `none`.
+   */
+  embeddings?: { provider: EmbeddingProvider; model: string };
+  /**
    * The raw environment `config` was loaded from. With it, stored runtime settings apply and
    * environment variables lock their fields (ADR-048); without it, `config` is used as is.
    */
@@ -148,6 +161,11 @@ export interface Application {
   research?: ResearchService;
   /** `schedule run-once`: the next unit of work, safe to call from cron. Absent without the SQLite store. */
   scheduler?: SchedulerService;
+  /**
+   * Semantic duplicate detection (ADR-054). Absent with `OPENBLOG_EMBEDDINGS_PROVIDER=none` or
+   * without the SQLite store.
+   */
+  semantic?: SemanticIndex;
   /** Stored runtime settings; absent without `overrides.environment` or the SQLite store. */
   settings?: SettingsService;
   /**
@@ -170,6 +188,7 @@ interface Runtime {
   connections: ConnectionTester;
   research?: ResearchService;
   scheduler?: SchedulerService;
+  semantic?: SemanticIndex;
   info: Application["info"];
 }
 
@@ -283,6 +302,20 @@ async function buildRuntime(
         })
       : undefined);
 
+  const embeddings =
+    memoryStore && config.OPENBLOG_EMBEDDINGS_PROVIDER !== "none"
+      ? (overrides.embeddings ?? createEmbeddingProvider(config))
+      : undefined;
+  const semantic =
+    embeddings && memoryStore
+      ? createSemanticIndex({
+          ...embeddings,
+          store: memoryStore.embeddings,
+          threshold: config.OPENBLOG_DUPLICATE_SEMANTIC_THRESHOLD,
+          logger
+        })
+      : undefined;
+
   const workflow = createArticleGenerationWorkflow({
     settingsVersion: version,
     notifier,
@@ -319,6 +352,7 @@ async function buildRuntime(
     defaultCategory: taxonomyConfig.defaultCategory,
     maxTags: taxonomyConfig.maxTags,
     allowDuplicates: config.OPENBLOG_ALLOW_DUPLICATES,
+    semantic,
     contentLanguage: config.OPENBLOG_CONTENT_LANGUAGE,
     publicationPolicy: config.OPENBLOG_PUBLICATION_POLICY,
     review: {
@@ -348,7 +382,8 @@ async function buildRuntime(
     publishers: publishers.map((publisher) => publisher.id),
     defaultPublisherId: config.OPENBLOG_DEFAULT_PUBLISHER,
     taxonomyProvider,
-    settingsVersion: version
+    settingsVersion: version,
+    embeddings: semantic?.model ?? "off"
   });
 
   const research = memoryStore
@@ -357,6 +392,8 @@ async function buildRuntime(
         backlog: memoryStore.backlog,
         llm,
         fetcher,
+        semantic,
+        logger,
         clock: overrides.clock
       })
     : undefined;
@@ -373,6 +410,7 @@ async function buildRuntime(
       notifier
     }),
     research,
+    semantic,
     scheduler:
       memoryStore && research
         ? createSchedulerService({
@@ -508,6 +546,9 @@ export async function createApplication(
     },
     get scheduler() {
       return current.scheduler;
+    },
+    get semantic() {
+      return current.semantic;
     },
     get info() {
       return current.info;

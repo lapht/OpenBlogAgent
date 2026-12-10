@@ -54,14 +54,15 @@ Booleans accept only `true` or `false`. An empty value (`FOO=`) counts as unset.
 
 `OPENBLOG_PROVIDERS` lists the providers in the order they are tried (default `openrouter,ollama`). A listed provider that is not configured is skipped: OpenRouter without `OPENROUTER_API_KEY`, the OpenAI-compatible one without `OPENAI_COMPATIBLE_BASE_URL` (Ollama needs nothing). The next provider is used only when the current one is unavailable (network error, timeout, 429, 5xx), never for auth, configuration or response errors, which would fail the same way elsewhere. So by default OpenRouter is used first when it has a key, and Ollama is the fallback (ADR-050).
 
-| Variable               | Default                  | Purpose                                       |
-| ---------------------- | ------------------------ | --------------------------------------------- |
-| `OPENROUTER_API_KEY`   | none                     | OpenRouter API key (secret)                   |
-| `OPENROUTER_MODEL`     | `openai/gpt-4o-mini`     | OpenRouter model                              |
-| `OPENROUTER_SITE_URL`  | none                     | Optional `HTTP-Referer` header                |
-| `OPENROUTER_SITE_NAME` | none                     | Optional `X-Title` header                     |
-| `OLLAMA_BASE_URL`      | `http://127.0.0.1:11434` | Ollama server (in Docker: the host's address) |
-| `OLLAMA_MODEL`         | `llama3.1`               | Ollama model                                  |
+| Variable                 | Default                  | Purpose                                                                   |
+| ------------------------ | ------------------------ | ------------------------------------------------------------------------- |
+| `OPENROUTER_API_KEY`     | none                     | OpenRouter API key (secret)                                               |
+| `OPENROUTER_MODEL`       | `openai/gpt-4o-mini`     | OpenRouter model                                                          |
+| `OPENROUTER_SITE_URL`    | none                     | Optional `HTTP-Referer` header                                            |
+| `OPENROUTER_SITE_NAME`   | none                     | Optional `X-Title` header                                                 |
+| `OLLAMA_BASE_URL`        | `http://127.0.0.1:11434` | Ollama server (in Docker: the host's address)                             |
+| `OLLAMA_MODEL`           | `llama3.1`               | Ollama model                                                              |
+| `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text`       | Ollama embeddings model (only with `OPENBLOG_EMBEDDINGS_PROVIDER=ollama`) |
 
 | Variable                            | Default                   | Purpose                                                                                                  |
 | ----------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -245,9 +246,19 @@ The files are checked when the application is created (every CLI command and the
 
 ## Duplicates
 
-| Variable                    | Default | Purpose                                                                                          |
-| --------------------------- | ------- | ------------------------------------------------------------------------------------------------ |
-| `OPENBLOG_ALLOW_DUPLICATES` | `false` | Generate even if the topic, slug or title was already published (same as `--force` on every run) |
+| Variable                                | Default | Purpose                                                                                                             |
+| --------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| `OPENBLOG_ALLOW_DUPLICATES`             | `false` | Generate even if the topic, slug or title was already published (same as `--force` on every run)                    |
+| `OPENBLOG_EMBEDDINGS_PROVIDER`          | `none`  | Embeddings provider for semantic duplicate detection: `none` (off, no extra calls), `ollama` or `openai-compatible` |
+| `OPENBLOG_DUPLICATE_SEMANTIC_THRESHOLD` | `0.9`   | Cosine similarity (0 to 1) from which a stored article makes a new topic or article a semantic duplicate            |
+
+Exact duplicates are always checked: the normalized topic of a published run, then the slug and title of stored articles and the publisher's own posts. Semantic detection is off by default (ADR-054). With `OPENBLOG_EMBEDDINGS_PROVIDER` set, the title and meta description of every stored article (published, awaiting approval or parked) are embedded and kept in SQLite (`embeddings`, vector as a BLOB with the model id and dimension), and similarity is computed in code (cosine), without a vector database:
+
+- **Topic**: before any generation, the new topic is compared with the stored articles. At or above the threshold the run stops as `duplicate` with `duplicate_semantic`, the article it matched and the score, before any text-generation call. If the embeddings provider is unavailable at this point, the run goes on (with a warning) and the check after SEO decides.
+- **Article**: the `duplicate_check` step compares the new title and meta description too; a provider failure there fails the step, like any other duplicate lookup (resume retries it).
+- **Topic backlog**: collected candidates get the same comparison; one at or above the threshold loses points (`overlap`) with the matched title in its motivation, like a title that shares many words. Candidate vectors are kept by URL and only new or changed candidates are embedded.
+
+`--force` (or `OPENBLOG_ALLOW_DUPLICATES=true`) still overrides. Vectors carry the provider and model id (`ollama:nomic-embed-text`): after changing the model, vectors of the old one are ignored, never compared, until `openblog embeddings backfill` embeds the stored articles again with the new model (articles that already have a vector for it are skipped). Choose the threshold for your model: paraphrases usually score 0.85 to 0.95 with general-purpose embedding models, unrelated texts much lower.
 
 ## HTTP API
 

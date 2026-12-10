@@ -6,24 +6,25 @@ How to run, inspect, recover and back up OpenBlogAgent. Settings are in [Configu
 
 Run after `npm run build` as `npm start -- <command>` (or `openblog <command>` from the `bin` of `apps/cli`, or inside Docker).
 
-| Command              | What it does                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------- |
-| `generate <topic>`   | Plan, write, edit, add SEO metadata, check quality, classify and publish as the policy allows     |
-| `resume <id>`        | Continue a `failed` or `interrupted` run from its last good step; finished steps are not repeated |
-| `approve <id>`       | Publish a stored article live; `--override "reason"` if it failed the quality gate                |
-| `reject <id>`        | Close a stored article as rejected, for good; `--reason "why"` is required                        |
-| `revise <id>`        | Send a stored article back to the writer; `--feedback "what to change"` is required               |
-| `list`               | The 20 most recent runs, newest first, with status, failed step, total tokens and cost            |
-| `api-key rotate`     | Replace the server's generated API key and print the new one                                      |
-| `config show`        | Effective settings with source (`env`, `stored`, `default`); secrets masked                       |
-| `config set <K> <V>` | Store a runtime setting as a new settings version (`--note "why"`); the next run uses it          |
-| `config unset <K>`   | Remove a stored runtime setting (new version)                                                     |
-| `config history`     | Stored settings versions, newest first, with author and note                                      |
-| `secrets list`       | Credentials: set or not, from `env` or the encrypted store; values are never shown                |
-| `secrets set <K>`    | Store a credential encrypted (value piped on stdin, or as a second argument)                      |
-| `secrets clear <K>`  | Remove a stored credential                                                                        |
-| `secrets rotate-key` | Re-encrypt every stored credential with a new secrets key                                         |
-| `config export`      | The stored settings as JSON; `config import <file>` stores a JSON/YAML file as a new version      |
+| Command               | What it does                                                                                         |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `generate <topic>`    | Plan, write, edit, add SEO metadata, check quality, classify and publish as the policy allows        |
+| `resume <id>`         | Continue a `failed` or `interrupted` run from its last good step; finished steps are not repeated    |
+| `approve <id>`        | Publish a stored article live; `--override "reason"` if it failed the quality gate                   |
+| `reject <id>`         | Close a stored article as rejected, for good; `--reason "why"` is required                           |
+| `revise <id>`         | Send a stored article back to the writer; `--feedback "what to change"` is required                  |
+| `list`                | The 20 most recent runs, newest first, with status, failed step, total tokens and cost               |
+| `api-key rotate`      | Replace the server's generated API key and print the new one                                         |
+| `config show`         | Effective settings with source (`env`, `stored`, `default`); secrets masked                          |
+| `config set <K> <V>`  | Store a runtime setting as a new settings version (`--note "why"`); the next run uses it             |
+| `config unset <K>`    | Remove a stored runtime setting (new version)                                                        |
+| `config history`      | Stored settings versions, newest first, with author and note                                         |
+| `secrets list`        | Credentials: set or not, from `env` or the encrypted store; values are never shown                   |
+| `secrets set <K>`     | Store a credential encrypted (value piped on stdin, or as a second argument)                         |
+| `secrets clear <K>`   | Remove a stored credential                                                                           |
+| `secrets rotate-key`  | Re-encrypt every stored credential with a new secrets key                                            |
+| `config export`       | The stored settings as JSON; `config import <file>` stores a JSON/YAML file as a new version         |
+| `embeddings backfill` | Embed the stored articles that have no vector for the current embeddings model (semantic duplicates) |
 
 Options: `--dry-run`, `--publisher <id>`, `--force`, `--recover-stale` (`list` only: mark runs with no activity for `OPENBLOG_RUN_STALE_AFTER_MINUTES` as `interrupted` first, logging how many), `--json`, `--help`, and for `generate` the brief options `--brief <file>` (YAML or JSON), `--language`, `--audience`, `--tone`, `--keyword`, `--min-words`, `--max-words`, `--notes`, `--source <url>` (repeatable) (flags override the file; see the README). An invalid brief exits `64` before any provider call; `--dry-run` and `--json` show the effective brief. `--dry-run` runs everything except the publish call, on a throwaway copy of the database: nothing is stored, written or sent, and earlier runs are still visible to duplicate checks, `resume` and `approve`.
 
@@ -141,6 +142,10 @@ A run in `needs_review` did not fail, so `resume` is not the fix: read why with 
 ## Internal links
 
 With `OPENBLOG_INTERNAL_LINKS_MAX` above 0 the writer is offered up to that many related, live articles of the same site (titles and their real addresses from the stored publish results) and told to link only to them. The offered list is the output of the `find_links` step, so `resume` and `revise` reuse it, and a regeneration keeps it. A link to any other page of the site (an address on the origin of an offered link or of the default publisher's endpoint) fails the quality gate with `internal_link_not_offered`, so the article is regenerated or parked as `needs_review`. Links to other sites are not affected here (when the run has `sources`, those rules apply). Nothing is offered until at least one article has been approved with a public address: a draft is not live, and an article that went to the Markdown publisher has no address. Off (the default), nothing changes: no step, no extra prompt text, no extra rule.
+
+## Semantic duplicates
+
+With `OPENBLOG_EMBEDDINGS_PROVIDER` set to `ollama` or `openai-compatible` (default `none`), a new topic or article whose meaning is close to a stored article (cosine similarity at or above `OPENBLOG_DUPLICATE_SEMANTIC_THRESHOLD`, default `0.9`) stops as `duplicate` with code `duplicate_semantic`, exit code `3`, the matched run and the score in `duplicateOf` (`--json`, `GET /runs/{id}`). The topic is checked before any text-generation call; the generated title and meta description again in `duplicate_check`. `--force` overrides. Turning it on for an existing database: run `openblog embeddings backfill` once, so the articles stored before are compared too; run it again after changing the embedding model, since vectors of another model are never compared. Details and the failure behavior are in [Configuration](configuration.md#duplicates).
 
 ## Notifications
 

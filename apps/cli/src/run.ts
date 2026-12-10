@@ -183,6 +183,22 @@ export async function runCli(options: RunCliOptions = {}): Promise<number> {
           emit(summary, formatSchedule(summary));
           return code;
         }
+        case "embeddings": {
+          if (!app.semantic) {
+            throw Object.assign(
+              new Error(
+                "Embeddings are off: set OPENBLOG_EMBEDDINGS_PROVIDER (ollama or openai-compatible)"
+              ),
+              { code: "embeddings_off" }
+            );
+          }
+          const { model, embedded } = await app.semantic.backfill();
+          emit(
+            { command: "embeddings backfill", status: "ok", exitCode: EXIT.ok, model, embedded },
+            `Embedded ${embedded} article(s) with ${model}`
+          );
+          return EXIT.ok;
+        }
         case "topics": {
           const research = requireResearch(app);
           switch (command.action) {

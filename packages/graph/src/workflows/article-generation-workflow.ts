@@ -38,10 +38,12 @@ import type {
   NotifierPort,
   PublishPort,
   RunNotification,
+  SemanticIndexPort,
   SourceReaderPort,
   StoredWorkflowStep,
   TaxonomyPort
 } from "../ports";
+import { semanticArticleText } from "../ports";
 import {
   addUsage,
   currentUsage,
@@ -98,11 +100,13 @@ export type QualityViolation = z.infer<typeof violationSchema>;
 
 /** What a new article collides with. */
 const duplicateSchema = z.object({
-  matchedOn: z.enum(["topic", "slug", "title", "remote"]),
+  matchedOn: z.enum(["topic", "slug", "title", "remote", "semantic"]),
   /** The stored run it duplicates; absent for a remote post. */
   workflowId: z.string().optional(),
   /** Id or URL of the remote post (or file) it collides with. */
-  remote: z.string().optional()
+  remote: z.string().optional(),
+  /** Cosine similarity of a `semantic` match. */
+  score: z.number().optional()
 });
 
 export type DuplicateInfo = z.infer<typeof duplicateSchema>;
@@ -396,6 +400,8 @@ export interface CreateArticleGenerationWorkflowOptions {
   contentLanguage?: string;
   /** Generate duplicates without `force` on every run (OPENBLOG_ALLOW_DUPLICATES). */
   allowDuplicates?: boolean;
+  /** Semantic duplicate detection (ADR-054). Unset: only exact checks, no embedding calls. */
+  semantic?: SemanticIndexPort;
   /** When articles go live. Defaults to `draft`: never live without `approve`. */
   publicationPolicy?: PublicationPolicy;
   /** Optional LLM second opinion on articles that passed the deterministic gate. Off by default. */
@@ -705,6 +711,7 @@ export function createArticleGenerationWorkflow(
   const defaultCategory = options.defaultCategory ?? "General";
   const qualityRules = options.quality?.rules ?? {};
   const allowDuplicates = options.allowDuplicates ?? false;
+  const semantic = options.semantic;
   const policy = options.publicationPolicy ?? "draft";
   const maxRegenerations = Math.max(0, options.quality?.maxAttempts ?? 2);
   const baseRules: ArticleValidationRules = { ...DEFAULT_ARTICLE_RULES, ...qualityRules };
@@ -981,6 +988,27 @@ export function createArticleGenerationWorkflow(
           }
         }
 
+        if (semantic) {
+          const text = semanticArticleText(seoOutput);
+          if (!duplicate) {
+            const match = await semantic.findSimilar({
+              text,
+              excludeWorkflowId: state.workflowId
+            });
+            if (match) {
+              duplicate = {
+                matchedOn: "semantic",
+                workflowId: match.workflowId,
+                score: match.score
+              };
+            }
+          }
+          // Later runs are compared with this article unless the policy stops it here.
+          if (state.workflowId && (!duplicate || state.force)) {
+            await semantic.remember({ workflowId: state.workflowId, text });
+          }
+        }
+
         if (duplicate) {
           logger[state.force ? "warn" : "error"](
             state.force
@@ -1166,6 +1194,22 @@ export function createArticleGenerationWorkflow(
     .addEdge("publisher", END)
     .compile();
 
+  /**
+   * The stored article a new topic is semantically close to. Only saves the generation: when the
+   * embeddings provider fails here the run goes on and `duplicate_check` decides after SEO.
+   */
+  async function findSemanticTopic(topic: string, workflowId: string | undefined) {
+    try {
+      return await semantic!.findSimilar({ text: topic, excludeWorkflowId: workflowId });
+    } catch (error) {
+      logger.warn("Semantic topic check skipped: embeddings unavailable", {
+        topic,
+        error: error instanceof Error ? error.message : String(error)
+      });
+      return null;
+    }
+  }
+
   /** Ends a run the duplicate policy refused: no further provider calls, nothing published. */
   async function stopAsDuplicate(
     brief: ResolvedArticleBrief,
@@ -1180,7 +1224,9 @@ export function createArticleGenerationWorkflow(
       message:
         duplicate.matchedOn === "topic"
           ? `This topic was already published (${where}); use --force to generate it again`
-          : `An article with the same ${duplicate.matchedOn === "remote" ? "slug" : duplicate.matchedOn} already exists (${where}); use --force to publish anyway`
+          : duplicate.matchedOn === "semantic"
+            ? `A stored article is semantically similar (score ${duplicate.score?.toFixed(3)}, ${where}); use --force to generate it anyway`
+            : `An article with the same ${duplicate.matchedOn === "remote" ? "slug" : duplicate.matchedOn} already exists (${where}); use --force to publish anyway`
     };
 
     if (memory && workflowMemory) {
@@ -1465,6 +1511,16 @@ export function createArticleGenerationWorkflow(
                 return stopAsDuplicate(brief, workflowMemory, duplicate, "duplicate_topic_check");
               }
               logger.warn("Duplicate topic allowed by force", { topic, ...duplicate });
+            } else if (semantic && !force) {
+              const match = await findSemanticTopic(topic, workflowMemory?.workflowId);
+              if (match) {
+                return stopAsDuplicate(
+                  brief,
+                  workflowMemory,
+                  { matchedOn: "semantic", workflowId: match.workflowId, score: match.score },
+                  "duplicate_topic_check"
+                );
+              }
             }
 
             return execute(brief, workflowMemory, force);
