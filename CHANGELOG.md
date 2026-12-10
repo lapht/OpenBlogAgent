@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 ### Added
 
 - Semantic duplicate detection (ADR-054), off by default: `OPENBLOG_EMBEDDINGS_PROVIDER` (`none`, `ollama`, `openai-compatible`), `OPENBLOG_DUPLICATE_SEMANTIC_THRESHOLD` (default `0.9`) and `OLLAMA_EMBEDDING_MODEL`. A topic or generated article close in meaning to a stored one stops as `duplicate` with `duplicate_semantic`, the matched run and the score; `--force` overrides. Vectors are stored in SQLite with their model id (migration v14, `embeddings`) and compared by cosine in code; vectors of another model are never compared. Topic candidates close to a stored article lose score. `openblog embeddings backfill` embeds existing articles. Ollama providers gain `embed`.
