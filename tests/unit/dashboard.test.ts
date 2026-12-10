@@ -1,0 +1,376 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { ApiError, createApiClient } from "../../apps/dashboard/src/api";
+import { escapeHtml, renderMarkdown } from "../../apps/dashboard/src/markdown";
+import {
+  availableActions,
+  createKeyStore,
+  formatCost,
+  formatDuration,
+  formatRelative,
+  parseBriefForm,
+  parseRoute,
+  startPoller,
+  statusTone
+} from "../../apps/dashboard/src/state";
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+describe("dashboard API client", () => {
+  const client = (fetchMock: ReturnType<typeof vi.fn>, key: string | null = "k-1") =>
+    createApiClient({
+      getKey: () => key ?? undefined,
+      fetch: fetchMock as unknown as typeof fetch
+    });
+
+  it("sends the key as a Bearer token and JSON bodies", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ workflowId: "w1", status: "started" }, 202));
+    await client(fetchMock).startRun({ topic: "T", minWords: 300 });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/runs");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toMatchObject({
+      authorization: "Bearer k-1",
+      "content-type": "application/json"
+    });
+    expect(JSON.parse(init.body as string)).toEqual({ topic: "T", minWords: 300 });
+  });
+
+  it("sends no Authorization header without a key", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ name: "x", version: "1" }));
+    await client(fetchMock, null).version();
+    expect((fetchMock.mock.calls[0]![1] as RequestInit).headers).not.toHaveProperty(
+      "authorization"
+    );
+  });
+
+  it("maps every run action to its endpoint, with the dashboard as actor", async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(json({})));
+    const api = client(fetchMock);
+    await api.approve("a/b", "gate wrong");
+    await api.approve("w");
+    await api.reject("w", "off topic");
+    await api.revise("w", "shorter");
+    await api.resume("w", true);
+    await api.getRunArticle("w");
+    await api.queue();
+
+    const calls = fetchMock.mock.calls.map(([url, init]) => [
+      (init as RequestInit).method,
+      url,
+      (init as RequestInit).body ? JSON.parse((init as RequestInit).body as string) : undefined
+    ]);
+    expect(calls).toEqual([
+      ["POST", "/runs/a%2Fb/approve", { approvedBy: "dashboard", overrideReason: "gate wrong" }],
+      ["POST", "/runs/w/approve", { approvedBy: "dashboard" }],
+      ["POST", "/runs/w/reject", { reason: "off topic", rejectedBy: "dashboard" }],
+      ["POST", "/runs/w/revise", { feedback: "shorter", revisedBy: "dashboard" }],
+      ["POST", "/runs/w/resume", { force: true }],
+      ["GET", "/runs/w/article", undefined],
+      ["GET", "/runs/queue", undefined]
+    ]);
+  });
+
+  it("turns API errors into ApiError with the stable code", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(json({ error: "Too many runs", code: "queue_full" }, 429));
+    const error = await client(fetchMock)
+      .startRun({ topic: "T" })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 429, code: "queue_full", message: "Too many runs" });
+  });
+
+  it("reports a server that does not answer as a network error", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(client(fetchMock).listRuns()).rejects.toMatchObject({
+      status: 0,
+      code: "network"
+    });
+  });
+
+  it("returns the first-run key once and null when the server has none to give", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json({ apiKey: "generated", shownOnce: true }))
+      .mockResolvedValueOnce(json({ error: "Not found", code: "not_found" }, 404));
+    const api = client(fetchMock, null);
+    expect(await api.firstRunKey()).toBe("generated");
+    expect(await api.firstRunKey()).toBeNull();
+  });
+});
+
+describe("dashboard state", () => {
+  const article = (gatePassed: boolean | null) => ({
+    workflowId: "w",
+    status: "needs_review",
+    brief: null,
+    quality: null,
+    article: {
+      title: "t",
+      slug: "t",
+      category: null,
+      tags: [],
+      markdown: "",
+      seo: {},
+      reviewState: "needs_review",
+      gatePassed
+    }
+  });
+
+  it("offers review actions only for stored articles waiting for a decision", () => {
+    expect(availableActions({ status: "needs_review" }, article(false))).toEqual({
+      resume: true,
+      approve: true,
+      approveNeedsOverride: true,
+      reject: true,
+      revise: true
+    });
+    expect(availableActions({ status: "awaiting_approval" }, article(true))).toMatchObject({
+      approve: true,
+      approveNeedsOverride: false
+    });
+    // Unknown gate result (older runs) needs an override, like the server requires.
+    expect(
+      availableActions({ status: "awaiting_approval" }, article(null)).approveNeedsOverride
+    ).toBe(true);
+    expect(availableActions({ status: "failed" }, null)).toEqual({
+      resume: true,
+      approve: false,
+      approveNeedsOverride: false,
+      reject: false,
+      revise: false
+    });
+    for (const status of ["published", "rejected"]) {
+      expect(Object.values(availableActions({ status }, null)).some(Boolean)).toBe(false);
+    }
+  });
+
+  it("offers nothing while a run is queued or executing", () => {
+    expect(Object.values(availableActions({ status: "running" }, null)).some(Boolean)).toBe(false);
+    expect(availableActions({ status: "needs_review" }, article(true), true)).toMatchObject({
+      resume: false,
+      approve: false,
+      reject: false,
+      revise: false
+    });
+  });
+
+  it("builds the run body from the form, leaving blank fields to the defaults", () => {
+    expect(parseBriefForm({ topic: "  Rust  ", language: "", minWords: " " })).toEqual({
+      ok: true,
+      body: { topic: "Rust" }
+    });
+    expect(
+      parseBriefForm({
+        topic: "Rust",
+        language: "it",
+        audience: "devs",
+        targetKeyword: "rust async",
+        secondaryKeywords: "tokio, futures ,",
+        minWords: "800",
+        maxWords: "1200",
+        notes: "no hype",
+        sources: "https://a.example/x\n  http://b.example/y ",
+        force: true
+      })
+    ).toEqual({
+      ok: true,
+      body: {
+        topic: "Rust",
+        language: "it",
+        audience: "devs",
+        targetKeyword: "rust async",
+        secondaryKeywords: ["tokio", "futures"],
+        minWords: 800,
+        maxWords: 1200,
+        notes: "no hype",
+        sources: ["https://a.example/x", "http://b.example/y"],
+        force: true
+      }
+    });
+  });
+
+  it("reports form errors per field", () => {
+    const result = parseBriefForm({
+      topic: "",
+      language: "italiano!",
+      minWords: "900",
+      maxWords: "100",
+      sources: "ftp://x.example/file"
+    });
+    expect(result).toEqual({
+      ok: false,
+      errors: {
+        topic: expect.any(String),
+        language: expect.any(String),
+        maxWords: expect.any(String),
+        sources: expect.any(String)
+      }
+    });
+    expect(parseBriefForm({ topic: "x", minWords: "1.5" })).toMatchObject({
+      ok: false,
+      errors: { minWords: expect.any(String) }
+    });
+    expect(
+      parseBriefForm({
+        topic: "x",
+        sources: Array.from({ length: 6 }, (_, i) => `https://s${i}.example`).join("\n")
+      })
+    ).toMatchObject({ ok: false, errors: { sources: "At most 5 pages" } });
+  });
+
+  it("formats costs, durations, dates and status tones", () => {
+    expect(formatCost(0)).toBe("–");
+    expect(formatCost(0.0012)).toBe("$0.0012");
+    expect(formatCost(1.234)).toBe("$1.23");
+    expect(formatDuration("2026-01-01T00:00:00Z", "2026-01-01T00:00:02.500Z")).toBe("2.5 s");
+    expect(formatDuration("2026-01-01T00:00:00Z", "2026-01-01T00:02:05Z")).toBe("2 min 5 s");
+    expect(formatDuration("2026-01-01T00:00:00Z", null)).toBe("–");
+    const now = new Date("2026-01-02T12:00:00Z");
+    expect(formatRelative("2026-01-02T11:58:00Z", now)).toBe("2 min ago");
+    expect(formatRelative("2026-01-02T09:00:00Z", now)).toBe("3 h ago");
+    expect(formatRelative("2025-12-01T00:00:00Z", now)).toBe("2025-12-01");
+    expect(statusTone("published")).toBe("ok");
+    expect(statusTone("needs_review")).toBe("warn");
+    expect(statusTone("running")).toBe("busy");
+    expect(statusTone("budget_exceeded")).toBe("bad");
+  });
+
+  it("parses hash routes", () => {
+    expect(parseRoute("")).toEqual({ name: "runs" });
+    expect(parseRoute("#/runs")).toEqual({ name: "runs" });
+    expect(parseRoute("#/runs/new")).toEqual({ name: "new-run" });
+    expect(parseRoute("#/runs/abc%20d")).toEqual({ name: "run", id: "abc d" });
+    expect(parseRoute("#/elsewhere")).toEqual({ name: "not-found" });
+  });
+
+  it("polls until the tick says the run settled, without overlapping rounds", async () => {
+    vi.useFakeTimers();
+    try {
+      let rounds = 0;
+      const tick = vi.fn(async () => ++rounds < 3);
+      startPoller({ intervalMs: 1000, tick });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(tick).toHaveBeenCalledTimes(3);
+
+      const errors: unknown[] = [];
+      const failing = vi.fn().mockRejectedValueOnce(new Error("down")).mockResolvedValue(false);
+      startPoller({ intervalMs: 1000, tick: failing, onError: (error) => errors.push(error) });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(failing).toHaveBeenCalledTimes(2);
+      expect(errors).toHaveLength(1);
+
+      const stopped = vi.fn(async () => true);
+      const poller = startPoller({ intervalMs: 1000, tick: stopped });
+      await vi.advanceTimersByTimeAsync(1000);
+      poller.stop();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(stopped).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the key in storage, and in memory when storage throws", () => {
+    const map = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => map.get(key) ?? null,
+      setItem: (key: string, value: string) => void map.set(key, value),
+      removeItem: (key: string) => void map.delete(key)
+    };
+    const keys = createKeyStore(storage);
+    keys.set("abc");
+    expect(createKeyStore(storage).get()).toBe("abc");
+    keys.clear();
+    expect(keys.get()).toBeUndefined();
+
+    const broken = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+      removeItem: () => {
+        throw new Error("blocked");
+      }
+    };
+    const fallback = createKeyStore(broken);
+    fallback.set("mem");
+    expect(fallback.get()).toBe("mem");
+    fallback.clear();
+    expect(fallback.get()).toBeUndefined();
+  });
+});
+
+describe("dashboard Markdown preview", () => {
+  it("renders the constructs articles use", () => {
+    const html = renderMarkdown(
+      [
+        "# Title",
+        "",
+        "Intro with **bold**, *italic*, `code` and a [link](https://example.com/a?b=1&c=2).",
+        "",
+        "## Section",
+        "",
+        "- one",
+        "- two",
+        "",
+        "1. first",
+        "2. second",
+        "",
+        "> quoted",
+        "",
+        "```ts",
+        "const a = 1 < 2;",
+        "```",
+        "",
+        "| A | B |",
+        "| --- | --- |",
+        "| 1 | 2 |"
+      ].join("\n")
+    );
+    expect(html).toContain("<h1>Title</h1>");
+    expect(html).toContain("<strong>bold</strong>");
+    expect(html).toContain("<em>italic</em>");
+    expect(html).toContain("<code>code</code>");
+    expect(html).toContain(
+      '<a href="https://example.com/a?b=1&amp;c=2" rel="noopener noreferrer" target="_blank">link</a>'
+    );
+    expect(html).toContain("<ul><li>one</li><li>two</li></ul>");
+    expect(html).toContain("<ol><li>first</li><li>second</li></ol>");
+    expect(html).toContain("<blockquote><p>quoted</p></blockquote>");
+    expect(html).toContain('<pre><code class="language-ts">const a = 1 &lt; 2;</code></pre>');
+    expect(html).toContain("<th>A</th>");
+    expect(html).toContain("<td>2</td>");
+  });
+
+  it.each([
+    ["<script>alert(1)</script>", "<script"],
+    ['<img src=x onerror="alert(1)">', "<img"],
+    ["[click](javascript:alert(1))", "javascript:"],
+    ["[click](data:text/html,<b>x</b>)", 'href="data:'],
+    ['[x](https://a.example" onmouseover="alert(1))', 'onmouseover="'],
+    ["`<b>` and **<i>bold</i>**", "<i>"],
+    ["![pic](https://a.example/p.png)", "<img"]
+  ])("keeps untrusted article content inert: %s", (markdown, forbidden) => {
+    expect(renderMarkdown(markdown)).not.toContain(forbidden);
+  });
+
+  it("does not let emphasis reach into link addresses or code", () => {
+    const html = renderMarkdown("[a](https://x.example/a_b_c) and `snake_case_name`");
+    expect(html).toContain('href="https://x.example/a_b_c"');
+    expect(html).toContain("<code>snake_case_name</code>");
+    expect(html).not.toContain("<em>");
+  });
+
+  it("escapes every HTML special character", () => {
+    expect(escapeHtml(`<a href="x">'&'</a>`)).toBe(
+      "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;"
+    );
+  });
+});

@@ -42,10 +42,10 @@ Included:
 - Markdown, WordPress and Ghost publishers; drafts first, explicit approval
 - Structured logs correlated by run, with secret redaction
 - Docker image and Compose file
+- Web dashboard served by the server at `/`: runs, steps, article preview, approve/revise/reject/resume (ADR-051)
 
 Not included:
 
-- dashboard (removed from the repository; see ADR-009)
 - plugin system, scheduler, grounded generation (the topic backlog from feeds and sitemaps exists)
 - multi-agent orchestration
 
@@ -67,6 +67,7 @@ Not included:
 apps/
   server/
   cli/
+  dashboard/
 packages/
   app/
   graph/
@@ -91,7 +92,7 @@ Released images are on GHCR (`ghcr.io/lapht/openblogagent:<version>`, `amd64` an
 
 ```bash
 docker compose -f docker/docker-compose.yml run --rm openblog generate "Why caching matters"
-docker compose -f docker/docker-compose.yml --profile server up -d server   # http://127.0.0.1:3000
+docker compose -f docker/docker-compose.yml --profile server up -d server   # dashboard and API on http://127.0.0.1:3000
 ```
 
 To build the image from source: `OPENBLOG_IMAGE=openblogagent:local docker compose -f docker/docker-compose.yml build` (keep `OPENBLOG_IMAGE` set for the other commands). Install, upgrade, backups and releasing: [Operations](docs/operations.md#docker).
@@ -103,7 +104,8 @@ To build the image from source: `OPENBLOG_IMAGE=openblogagent:local docker compo
 - `GET /openapi.json`
 - `GET /setup/api-key` (once, from the same machine, after the server generated its key)
 - `GET /settings/secrets`, `PUT /settings/secrets/{name}`, `DELETE /settings/secrets/{name}` (write-only credentials; need the API key)
-- `POST /runs`, `GET /runs`, `GET /runs/{id}`, `POST /runs/{id}/resume`, `POST /runs/{id}/approve`, `POST /runs/{id}/reject`, `POST /runs/{id}/revise` (need the API key; see [Operations](docs/operations.md#http-api))
+- `GET /` (the [dashboard](docs/operations.md#dashboard))
+- `POST /runs`, `GET /runs`, `GET /runs/queue`, `GET /runs/{id}`, `GET /runs/{id}/article`, `POST /runs/{id}/resume`, `POST /runs/{id}/approve`, `POST /runs/{id}/reject`, `POST /runs/{id}/revise` (need the API key; see [Operations](docs/operations.md#http-api))
 
 The server listens on `127.0.0.1` and answers only loopback host names by default; without `OPENBLOG_API_KEY` it generates a key on its first start and prints it once ([local-first protection](docs/operations.md#local-first-protection)).
 

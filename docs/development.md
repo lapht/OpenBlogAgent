@@ -12,6 +12,8 @@
 
 ## Live smoke tests
 
+`npm run test:browser` runs `tests/browser/*.browser.ts`: the dashboard in headless Chromium against a real server with a fake provider (start a run, revise it from `needs_review`, approve it). It needs `npm run build` first and a browser for `playwright-core`: `npx playwright-core install --only-shell chromium` (CI does both). With `OPENBLOG_SCREENSHOTS_DIR=<dir>` it saves screenshots of the views in light and dark.
+
 `npm run test:live` runs `tests/live/*.live.ts` against real services with `vitest.live.config.ts`. It is not part of `npm test` or coverage, and with no variable set every suite is skipped and the command exits 0. It only reads `OPENBLOG_LIVE_*` variables (not `.env` or the regular `OPENROUTER_*` ones), so real credentials are never used by accident; use a test site.
 
 | Suite      | Runs when set                                                                                                                      | Cost and cleanup                                                                                             |

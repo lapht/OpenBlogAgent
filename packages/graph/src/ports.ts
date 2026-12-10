@@ -126,6 +126,33 @@ export interface StoredRunDetails extends StoredWorkflowSummary {
   decisions: StoredDecision[];
 }
 
+/** A quality gate violation as the gate reported it. */
+export interface StoredViolation {
+  code: string;
+  severity: string;
+  message: string;
+}
+
+/** What a reviewer reads before deciding on a run: brief, stored article and latest gate result. */
+export interface StoredRunArticle {
+  workflowId: string;
+  status: string;
+  /** The brief the run was started with; null for runs stored before briefs existed. */
+  brief: Record<string, unknown> | null;
+  article: {
+    title: string | null;
+    slug: string | null;
+    category: string | null;
+    tags: string[];
+    markdown: string;
+    seo: Record<string, unknown>;
+    reviewState: StoredArticle["reviewState"];
+    gatePassed: boolean | null;
+  } | null;
+  /** The latest quality gate result; null when the gate did not run. */
+  quality: { passed: boolean; violations: StoredViolation[] } | null;
+}
+
 /** Workflow bookkeeping. Implemented by `MemoryService` in the storage package. */
 export interface MemoryPort {
   beginWorkflow(params: {
@@ -162,6 +189,8 @@ export interface MemoryPort {
   listWorkflows?(limit?: number): Promise<StoredWorkflowSummary[]>;
   /** One stored run with its steps; null if the id is unknown. Optional: only the persistent store has it. */
   getRunDetails?(workflowId: string): Promise<StoredRunDetails | null>;
+  /** Brief, stored article and latest gate result of a run; null if the id is unknown. Optional like `getRunDetails`. */
+  getRunArticle?(workflowId: string): Promise<StoredRunArticle | null>;
   /** Stores the final status together with the generated content, also when publishing failed. */
   finishWorkflow(params: {
     workflowId: string;

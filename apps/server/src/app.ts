@@ -8,6 +8,7 @@ import { DEFAULT_REQUEST_ID_HEADER, OPENBLOG_NAME, OPENBLOG_VERSION } from "@ope
 
 import type { ApiKeyOption } from "./plugins/auth";
 import { registerCors } from "./plugins/cors";
+import { locateDashboard, registerDashboard } from "./plugins/dashboard";
 import { registerErrorHandler } from "./plugins/error-handler";
 import {
   registerFirstRunRoute,
@@ -39,6 +40,11 @@ export interface BuildServerOptions {
   firstRunApiKey?: string;
   /** Origins allowed to call the server from a browser; none by default. */
   corsOrigins?: string[];
+  /**
+   * Directory of the built dashboard served under `/`; default: `@openblog/dashboard`'s `dist`
+   * when it was built. `false` serves no dashboard.
+   */
+  dashboardRoot?: string | false;
   /** Runs executed at once, and runs allowed to wait for a free slot. */
   queue?: { concurrency?: number; maxQueued?: number };
 }
@@ -113,6 +119,13 @@ export const buildServer = async (options?: BuildServerOptions): Promise<Fastify
   }
 
   app.get("/openapi.json", { schema: { hide: true } }, async () => app.swagger());
+
+  const dashboardRoot =
+    options?.dashboardRoot === false ? undefined : (options?.dashboardRoot ?? locateDashboard());
+  if (dashboardRoot) {
+    const count = registerDashboard(app, dashboardRoot);
+    logger.debug("Dashboard served", { files: count });
+  }
 
   logger.debug("Server instance created");
 

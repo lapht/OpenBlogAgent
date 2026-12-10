@@ -42,6 +42,11 @@ jobs:
       - run: npm run lint
       - run: npm run format
       - run: npm test
+      - name: Dashboard in a browser
+        if: matrix.node-version == 22
+        run: |
+          npx playwright-core install --with-deps --only-shell chromium
+          npm run test:browser
       - run: npm run test:coverage
         continue-on-error: true # informational, no threshold yet
 
@@ -103,6 +108,10 @@ jobs:
           key="$($COMPOSE exec -T server cat /app/data/api-key)"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:3000/runs)" = "401"
           curl -fsS -H "Authorization: Bearer $key" http://127.0.0.1:3000/runs > /dev/null
+          # The dashboard ships in the image (ADR-051): page and modules, same-origin CSP.
+          curl -fsS http://127.0.0.1:3000/ | grep -q '/assets/main.js'
+          curl -fsS -o /dev/null http://127.0.0.1:3000/assets/main.js
+          curl -fsSI http://127.0.0.1:3000/ | grep -qi "content-security-policy: default-src 'self'"
           # Encrypted credentials (ADR-049): secret.key 0600 in the volume, no plaintext in the database.
           printf %s 'ci-plaintext-credential-42' | $COMPOSE run --rm -T openblog secrets set OPENROUTER_API_KEY > /dev/null
           test "$($COMPOSE exec -T server stat -c %a /app/data/secret.key)" = "600"

@@ -83,6 +83,17 @@ With `--json`, stdout holds exactly one JSON object and nothing else (logs go to
 
 `list` returns `{ "command": "list", "status": "ok", "exitCode": 0, "runs": [...] }`. An error that stops the command returns `{ "status": "error", "exitCode": 1, "error": { "code", "message" } }`. Fields are only ever added.
 
+## Dashboard
+
+The server also serves a web dashboard at `/` (ADR-051): open `http://127.0.0.1:3000/` (with Compose, `--profile server up -d server`). It uses only the HTTP API below, with the API key.
+
+- **First start.** When the server generated its key, the dashboard shows it once (from `GET /setup/api-key`, same machine only); copy it to a password manager. Otherwise paste the key (`OPENBLOG_API_KEY`, or the `api-key` file in the data directory). The key is kept in the browser until **Sign out**; a refused key returns to this screen.
+- **Runs.** The list shows status, topic, review score, tokens, cost and age, and refreshes while a run is queued or executing. **New run** takes the topic and the optional brief (language, audience, tone, keywords, word range, notes, up to 5 source pages) and the duplicate override.
+- **Run.** Steps with status, attempt, model, tokens, cost, time and error; the settings version, the brief and the decisions; the article rendered from Markdown with title, slug, category, tags, SEO metadata, quality gate violations and the editorial review. The page follows a queued run until it settles and shows the queue.
+- **Actions**, as the CLI: approve (with an override reason when the article did not pass the gate), revise with feedback, reject with a reason, resume (optionally ignoring the duplicate check). Only the actions the run's state allows are offered; the server checks them again.
+
+`--dry-run` and `--publisher` remain CLI options. The theme follows the system; **Theme** switches it for this browser. Turning the dashboard off is not needed for security (the page holds no data), but `buildServer({ dashboardRoot: false })` does it for embedders.
+
 ## HTTP API
 
 `npm run build`, then `node apps/server/dist/main.js` (or `npm run dev`). The server wires the same application as the CLI (`createApplication`), so a run started over HTTP is stored, resumable and approvable exactly like a CLI run, and the two share the SQLite store. Every endpoint except `/health`, `/version` and `/openapi.json` needs the API key, sent as `Authorization: Bearer <key>` or `X-API-Key: <key>` (never a cookie); a missing or wrong key is `401 unauthorized`.
@@ -103,6 +114,8 @@ To reach the server from another machine on purpose: listen on `0.0.0.0` (`OPENB
 | `POST /runs`              | `{ "topic": "...", "force": false, ...brief }` starts a run in the background: `202 { workflowId, status: "started" }`; the brief fields (`language`, `audience`, `tone`, `targetKeyword`, `secondaryKeywords`, `minWords`, `maxWords`, `notes`) are optional, an invalid one is `400 invalid_brief` |
 | `GET /runs?limit=20`      | The most recent runs with tokens, cost and review                                                                                                                                                                                                                                                    |
 | `GET /runs/{id}`          | Status, failure, totals and every step execution (`404` for an unknown id)                                                                                                                                                                                                                           |
+| `GET /runs/{id}/article`  | The brief, the stored article (Markdown, title, slug, category, tags, SEO metadata, review state, gate result) and the latest quality gate violations; `article` is null until one is stored                                                                                                         |
+| `GET /runs/queue`         | Runs executing and waiting in this process, the limits, and the ids of the runs queued or executing                                                                                                                                                                                                  |
 | `POST /runs/{id}/resume`  | `202`; continues from the last good step (`409` if published or already running)                                                                                                                                                                                                                     |
 | `POST /runs/{id}/reject`  | `{ "reason": "...", "rejectedBy": "..." }` closes a `needs_review`/`awaiting_approval` run as `rejected` (`409 already_rejected`, `already_published`, `invalid_state`; `404 not_found`)                                                                                                             |
 | `POST /runs/{id}/revise`  | `{ "feedback": "...", "revisedBy": "..." }` returns `202` and runs in the queue like `resume`; same refusals as `reject`. `GET /runs/{id}` lists `decisions` (action, actor, note, createdAt)                                                                                                        |
