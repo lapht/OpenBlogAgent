@@ -47,55 +47,34 @@ This document explains how persistent memory works in OpenBlogAgent.
 
 ## Database Schema
 
-Tables created by migrations:
+Migrations are numbered, run in one transaction each and tracked by `PRAGMA user_version` (`packages/storage/src/database/migrations.ts`; never edit a released one, append). Tables:
 
-- `workflows`
-  - identity, topic, normalized topic
-  - lifecycle status and timestamps
-  - duplicate flags and parent workflow reference
-  - optional metadata and error message
-- `topics`
-  - unique normalized topic
-  - first topic text and first workflow reference
-  - hit counter and timestamps
-- `prompts`
-  - prompt payload (`planner` or `writer`)
-  - reference to workflow
-  - creation timestamp
-- `articles`
-  - one row per workflow
-  - article markdown, edited markdown, SEO payload
-  - category/tags and publish result payload
+| Table                | Holds                                                                                                             | Since   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- | ------- |
+| `workflows`          | One row per run: topic, status, duplicate flags, failed step and error, metadata (brief, force), settings version | v1      |
+| `topics`             | Normalized topics with the first run and a hit counter (exact topic duplicates)                                   | v1      |
+| `prompts`            | Planner and writer prompts per run                                                                                | v1      |
+| `articles`           | One per run: Markdown, edited text, SEO, category, tags, publish result, review state, approval                   | v1–v3   |
+| `workflow_steps`     | Every step execution: status, attempt, output or error, usage and cost, model, prompt hash                        | v2–v7   |
+| `workflow_decisions` | Reject and revise decisions: action, actor, note                                                                  | v6      |
+| `topic_candidates`   | The research backlog: candidate, score and breakdown, motivation, status, brief, enrichment                       | v8, v10 |
+| `scheduler_locks`    | Named locks with owner and expiry                                                                                 | v9      |
+| `settings_versions`  | Stored runtime settings, one row per version                                                                      | v11     |
+| `secrets`            | Credentials encrypted with AES-256-GCM                                                                            | v12     |
+| `scheduler_runs`     | The outcome of the last 100 `schedule run-once` calls                                                             | v13     |
+| `embeddings`         | Vectors (float32 BLOB) per article or candidate and model, with the text hash                                     | v14     |
 
 ## Duplicate Detection
 
-Duplicate detection happens in `MemoryService.beginWorkflow(...)`:
-
-1. Normalize incoming topic with:
-   - trim
-   - lowercase
-   - collapse multiple spaces
-2. Search `topics.normalized_topic`.
-3. If found:
-   - mark workflow as duplicate
-   - set `duplicateOfWorkflowId` to first workflow id
-   - increment `topics.hit_count`
-4. If not found:
-   - create new topic record
-   - mark workflow as non-duplicate
+`MemoryService.beginWorkflow` normalizes the topic (trim, lowercase, collapsed spaces) and marks the run as a duplicate when a **published** run has the same normalized topic; the workflow then stops before any provider call unless forced. After SEO, `findDuplicateArticle` looks for a stored article of another run (published, awaiting approval or needs review) with the same slug or title, and with embeddings on, `EmbeddingStore.articleVectors` returns the vectors of the same model for a cosine comparison in code. The policy is described in [Concepts](concepts.md#duplicates).
 
 ## Workflow Lifecycle Persistence
 
-At runtime:
-
-1. Workflow starts and calls `beginWorkflow`.
-2. Planner node stores planner prompt via `savePrompt`.
-3. Writer node stores writer prompt via `savePrompt`.
-4. The run is marked `running`.
-5. After the graph finishes, `finishWorkflow` stores `published` only if the publisher confirmed. A failed or rejected publish stores `failed` (step `publisher`, the publisher error code) and keeps the article content so it can be retried.
-6. If a step throws, `failWorkflow` stores `failed` with the failing step and error code.
-
-`needs_review` is defined for future quality-gate outcomes; nothing produces it yet. Rows written before this change may still carry the old `completed` status.
+1. `beginWorkflow` stores the run (`started`) with its brief and settings version.
+2. The run is marked `running`; every step execution is stored by `recordStep`, which is what `resume` replays.
+3. `finishWorkflow` stores the outcome and the article: `published` only if the publisher confirmed, `awaiting_approval`, `needs_review` (gate failed after the allowed regenerations), or `failed` with the publisher's error code, keeping the article so it can be retried.
+4. A step that throws stores `failed` with the step and error code (`failWorkflow`); `markDuplicate` stores `duplicate`.
+5. `beginApproval` / `completeApproval`, `rejectWorkflow` and `recordRevision` record the human decisions; `recoverStaleRuns` marks abandoned runs `interrupted`.
 
 ## Configuration
 
@@ -136,11 +115,6 @@ ORDER BY hit_count DESC, last_seen_at DESC
 LIMIT 20;
 ```
 
-## Current Test Coverage
+## Tests
 
-`tests/unit/memory-service.test.ts` validates:
-
-- workflow lifecycle persistence (`published` and `failed`, with failing step and error code)
-- prompt persistence
-- topic duplicate detection and hit count updates
-- article persistence on completion, including a failed publish
+`tests/unit/memory-service.test.ts` covers the run lifecycle, prompts, topic duplicates and article persistence; `tests/unit/storage-migrations.test.ts` upgrades databases from older versions (including ones created before versioning) and checks concurrent openers; the backlog, scheduler, settings, secrets and embeddings stores have their own tests.

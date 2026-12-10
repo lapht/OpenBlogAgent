@@ -1,6 +1,67 @@
 # Decisions
 
-ADR-style log. Add new entries at the bottom; do not rewrite accepted ones, supersede them.
+ADR-style log. Add new entries at the bottom; do not rewrite accepted ones, supersede them. The index below is checked by `npm run check:docs` (`node scripts/check-docs.mjs --fix` rewrites it).
+
+<!-- adr-index -->
+
+| ADR                                                                                                  | Decision                                                                         | Status                |
+| ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------- |
+| [ADR-001](#adr-001-configuration-is-validated-in-one-place)                                          | Configuration is validated in one place                                          | accepted              |
+| [ADR-002](#adr-002-wordpress-endpoint-is-the-rest-base-url)                                          | WordPress endpoint is the REST base URL                                          | accepted              |
+| [ADR-003](#adr-003-ghost-is-documented-as-not-implemented)                                           | Ghost is documented as not implemented                                           | superseded by ADR-029 |
+| [ADR-004](#adr-004-tests-assert-real-behavior-against-current-contracts)                             | Tests assert real behavior against current contracts                             | accepted              |
+| [ADR-005](#adr-005-graphify-out-is-not-tracked-in-git)                                               | `graphify-out/` is not tracked in git                                            | accepted              |
+| [ADR-006](#adr-006-githubcopilot-instructionsmd-is-kept-but-graphify-is-optional)                    | `.github/copilot-instructions.md` is kept, but Graphify is optional              | accepted              |
+| [ADR-007](#adr-007-markdown-assembler-is-not-part-of-the-workflow)                                   | Markdown assembler is not part of the workflow                                   | accepted              |
+| [ADR-008](#adr-008-llm-json-replies-go-through-one-validated-helper-with-retry)                      | LLM JSON replies go through one validated helper with retry                      | accepted              |
+| [ADR-009](#adr-009-remove-unused-scaffolding-wire-dependencies-explicitly)                           | Remove unused scaffolding; wire dependencies explicitly                          | accepted (2026-10-21) |
+| [ADR-010](#adr-010-the-workflow-depends-on-ports-agents-own-prompts)                                 | The workflow depends on ports; agents own prompts                                | accepted (2026-10-21) |
+| [ADR-011](#adr-011-one-composition-root-builds-the-application-from-config)                          | One composition root builds the application from config                          | accepted (2026-10-21) |
+| [ADR-012](#adr-012-a-run-is-published-only-when-the-publisher-confirms)                              | A run is `published` only when the publisher confirms                            | accepted (2026-10-21) |
+| [ADR-013](#adr-013-workflow-state-is-typed-per-step-and-validated-where-it-is-produced)              | Workflow state is typed per step and validated where it is produced              | accepted (2026-10-21) |
+| [ADR-014](#adr-014-storage-is-versioned-transactional-and-keeps-step-artifacts)                      | Storage is versioned, transactional and keeps step artifacts                     | accepted (2026-10-21) |
+| [ADR-015](#adr-015-resume-uses-our-own-workflowsteps-not-a-langgraph-checkpointer)                   | Resume uses our own `workflow_steps`, not a LangGraph checkpointer               | accepted (2026-10-21) |
+| [ADR-016](#adr-016-wordpress-publisher-sends-sanitized-html-and-supports-application-passwords-only) | WordPress publisher sends sanitized HTML and supports Application Passwords only | accepted              |
+| [ADR-017](#adr-017-wordpress-taxonomy-resolution-policy)                                             | WordPress taxonomy resolution policy                                             | accepted              |
+| [ADR-018](#adr-018-content-validation-is-a-pure-rule-module-with-configurable-thresholds)            | Content validation is a pure rule module with configurable thresholds            | accepted              |
+| [ADR-019](#adr-019-quality-gate-with-bounded-regeneration)                                           | Quality gate with bounded regeneration                                           | accepted              |
+| [ADR-020](#adr-020-duplicates-are-blocked-by-default-and-allowed-with-force)                         | Duplicates are blocked by default and allowed with `force`                       | accepted              |
+| [ADR-021](#adr-021-draft-by-default-publication-and-an-explicit-approve-step)                        | Draft-by-default publication and an explicit `approve` step                      | accepted              |
+| [ADR-022](#adr-022-the-docker-image-is-a-cli-runner)                                                 | The Docker image is a CLI runner                                                 | accepted              |
+| [ADR-023](#adr-023-cli-commands-flags-and-exit-codes)                                                | CLI commands, flags and exit codes                                               | accepted              |
+| [ADR-024](#adr-024-run-correlated-structured-logging-with-redaction)                                 | Run-correlated structured logging with redaction                                 | accepted              |
+| [ADR-025](#adr-025-documentation-is-checked-against-the-code)                                        | Documentation is checked against the code                                        | accepted              |
+| [ADR-026](#adr-026-token-usage-per-step-and-a-per-run-budget)                                        | Token usage per step and a per-run budget                                        | accepted              |
+| [ADR-027](#adr-027-optional-llm-editorial-review)                                                    | Optional LLM editorial review                                                    | accepted              |
+| [ADR-028](#adr-028-authenticated-http-api-for-runs)                                                  | Authenticated HTTP API for runs                                                  | accepted              |
+| [ADR-029](#adr-029-ghost-publisher-on-the-admin-api)                                                 | Ghost publisher on the Admin API                                                 | supersedes ADR-003    |
+| [ADR-030](#adr-030-the-article-brief-as-the-workflow-input)                                          | The article brief as the workflow input                                          | accepted              |
+| [ADR-031](#adr-031-configurable-content-language)                                                    | Configurable content language                                                    | extends ADR-030       |
+| [ADR-032](#adr-032-per-step-model-routing)                                                           | Per-step model routing                                                           | accepted              |
+| [ADR-033](#adr-033-reject-and-revise-stored-articles)                                                | Reject and revise stored articles                                                | accepted              |
+| [ADR-034](#adr-034-recovering-runs-abandoned-by-a-dead-process)                                      | Recovering runs abandoned by a dead process                                      | accepted              |
+| [ADR-035](#adr-035-keyword-coverage-in-the-quality-gate)                                             | Keyword coverage in the quality gate                                             | accepted              |
+| [ADR-036](#adr-036-prompt-overrides-from-a-directory)                                                | Prompt overrides from a directory                                                | accepted              |
+| [ADR-037](#adr-037-upgrade-langchainlanggraph-to-15)                                                 | Upgrade `@langchain/langgraph` to 1.5                                            | accepted              |
+| [ADR-038](#adr-038-one-safe-fetcher-for-external-content)                                            | One safe fetcher for external content                                            | accepted              |
+| [ADR-039](#adr-039-topic-sources-deterministic-collection-from-feeds-and-sitemaps)                   | Topic sources: deterministic collection from feeds and sitemaps                  | extended by ADR-040   |
+| [ADR-040](#adr-040-the-topic-backlog)                                                                | The topic backlog                                                                | accepted              |
+| [ADR-041](#adr-041-grounded-generation-from-source-pages)                                            | Grounded generation from source pages                                            | accepted              |
+| [ADR-042](#adr-042-schedule-run-once-for-external-cron)                                              | `schedule run-once` for external cron                                            | accepted              |
+| [ADR-043](#adr-043-webhook-notifications)                                                            | Webhook notifications                                                            | accepted              |
+| [ADR-044](#adr-044-enrichment-of-topic-candidates-with-the-model)                                    | Enrichment of topic candidates with the model                                    | accepted              |
+| [ADR-045](#adr-045-internal-links-to-published-articles)                                             | Internal links to published articles                                             | accepted              |
+| [ADR-046](#adr-046-one-version-released-as-a-multi-arch-image-on-ghcr)                               | One version, released as a multi-arch image on GHCR                              | accepted              |
+| [ADR-047](#adr-047-local-first-protection-of-the-single-user-server)                                 | Local-first protection of the single-user server                                 | accepted              |
+| [ADR-048](#adr-048-bootstrap-and-runtime-settings-with-versioned-snapshots)                          | Bootstrap and runtime settings with versioned snapshots                          | accepted              |
+| [ADR-049](#adr-049-encrypted-write-only-credentials)                                                 | Encrypted, write-only credentials                                                | accepted              |
+| [ADR-050](#adr-050-configurable-provider-order-and-an-openai-compatible-provider)                    | Configurable provider order and an OpenAI-compatible provider                    | accepted              |
+| [ADR-051](#adr-051-a-dependency-free-dashboard-served-by-the-server)                                 | A dependency-free dashboard served by the server                                 | accepted              |
+| [ADR-052](#adr-052-topic-backlog-in-the-dashboard-scheduler-outcomes-stored)                         | Topic backlog in the dashboard; scheduler outcomes stored                        | accepted              |
+| [ADR-053](#adr-053-configuration-from-the-dashboard-with-connection-tests)                           | Configuration from the dashboard, with connection tests                          | accepted              |
+| [ADR-054](#adr-054-semantic-duplicates-with-embeddings-stored-in-sqlite)                             | Semantic duplicates with embeddings stored in SQLite                             | accepted              |
+
+<!-- /adr-index -->
 
 ## ADR-001: Configuration is validated in one place
 

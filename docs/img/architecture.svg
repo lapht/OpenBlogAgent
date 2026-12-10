@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="14" role="img" aria-labelledby="t d">
+  <title id="t">OpenBlogAgent architecture</title>
+  <desc id="d">Entry points (CLI, HTTP server with the dashboard) call the composition root, which builds the workflow; the workflow depends on ports implemented by adapters: providers, publishers, SQLite storage, the research fetcher and the notifier.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5d6475"/></marker>
+    <style>
+      .box{fill:#fff;stroke:#c9ced8;stroke-width:1.5}
+      .core{fill:#eaf6f0;stroke:#1f9d6a;stroke-width:1.5}
+      .port{fill:#f3f4f8;stroke:#9aa1b2;stroke-width:1.2;stroke-dasharray:4 3}
+      .h{font-weight:700;fill:#14161b}
+      .s{fill:#5d6475;font-size:12.5px}
+      .l{stroke:#5d6475;stroke-width:1.5;fill:none;marker-end:url(#a)}
+      .band{fill:#f7f8fa;stroke:none}
+      .tag{fill:#5d6475;font-size:12px;font-weight:600;letter-spacing:.06em}
+    </style>
+  </defs>
+  <rect width="960" height="560" fill="#ffffff"/>
+  <rect class="band" x="16" y="16" width="928" height="96" rx="12"/>
+  <text class="tag" x="32" y="40">ENTRY POINTS (apps/)</text>
+  <rect class="box" x="120" y="50" width="220" height="50" rx="10"/><text class="h" x="230" y="72" text-anchor="middle">CLI · apps/cli</text><text class="s" x="230" y="90" text-anchor="middle">generate, approve, schedule run-once…</text>
+  <rect class="box" x="380" y="50" width="220" height="50" rx="10"/><text class="h" x="490" y="72" text-anchor="middle">Server · apps/server</text><text class="s" x="490" y="90" text-anchor="middle">Fastify, API key, run queue</text>
+  <rect class="box" x="640" y="50" width="220" height="50" rx="10"/><text class="h" x="750" y="72" text-anchor="middle">Dashboard · apps/dashboard</text><text class="s" x="750" y="90" text-anchor="middle">static, served at /, uses the API</text>
+  <path class="l" d="M640 75H604"/>
+
+  <rect class="core" x="250" y="150" width="460" height="64" rx="12"/>
+  <text class="h" x="480" y="176" text-anchor="middle">createApplication · packages/app</text>
+  <text class="s" x="480" y="196" text-anchor="middle">composition root: one runtime per settings version, research, scheduler, semantic index</text>
+  <path class="l" d="M230 100V125H400V146"/><path class="l" d="M490 100V146"/>
+
+  <rect class="core" x="250" y="252" width="460" height="64" rx="12"/>
+  <text class="h" x="480" y="278" text-anchor="middle">Article workflow · packages/graph (LangGraph)</text>
+  <text class="s" x="480" y="298" text-anchor="middle">agents (packages/agents), quality gate, budgets, duplicate policy</text>
+  <path class="l" d="M480 214V248"/>
+
+  <text class="tag" x="32" y="350">PORTS</text>
+  <g>
+    <rect class="port" x="40" y="360" width="160" height="34" rx="8"/><text x="120" y="382" text-anchor="middle">LlmPort</text>
+    <rect class="port" x="220" y="360" width="160" height="34" rx="8"/><text x="300" y="382" text-anchor="middle">PublishPort</text>
+    <rect class="port" x="400" y="360" width="160" height="34" rx="8"/><text x="480" y="382" text-anchor="middle">MemoryPort</text>
+    <rect class="port" x="580" y="360" width="160" height="34" rx="8"/><text x="660" y="382" text-anchor="middle">Sources · Semantic</text>
+    <rect class="port" x="760" y="360" width="160" height="34" rx="8"/><text x="840" y="382" text-anchor="middle">NotifierPort</text>
+  </g>
+  <path class="l" d="M300 316L140 356"/><path class="l" d="M380 316L300 356"/><path class="l" d="M480 316V356"/><path class="l" d="M580 316L660 356"/><path class="l" d="M660 316L830 356"/>
+
+  <text class="tag" x="32" y="432">ADAPTERS</text>
+  <rect class="box" x="40" y="442" width="160" height="96" rx="10"/><text class="h" x="120" y="466" text-anchor="middle">providers</text><text class="s" x="120" y="486" text-anchor="middle">OpenRouter</text><text class="s" x="120" y="503" text-anchor="middle">OpenAI-compatible</text><text class="s" x="120" y="520" text-anchor="middle">Ollama · embeddings</text>
+  <rect class="box" x="220" y="442" width="160" height="96" rx="10"/><text class="h" x="300" y="466" text-anchor="middle">publishers</text><text class="s" x="300" y="486" text-anchor="middle">Markdown files</text><text class="s" x="300" y="503" text-anchor="middle">WordPress (REST)</text><text class="s" x="300" y="520" text-anchor="middle">Ghost (Admin API)</text>
+  <rect class="box" x="400" y="442" width="160" height="96" rx="10"/><text class="h" x="480" y="466" text-anchor="middle">storage</text><text class="s" x="480" y="486" text-anchor="middle">SQLite: runs, steps,</text><text class="s" x="480" y="503" text-anchor="middle">articles, backlog, settings,</text><text class="s" x="480" y="520" text-anchor="middle">secrets, embeddings</text>
+  <rect class="box" x="580" y="442" width="160" height="96" rx="10"/><text class="h" x="660" y="466" text-anchor="middle">research</text><text class="s" x="660" y="486" text-anchor="middle">safe fetcher (SSRF)</text><text class="s" x="660" y="503" text-anchor="middle">feeds and sitemaps</text><text class="s" x="660" y="520" text-anchor="middle">scoring</text>
+  <rect class="box" x="760" y="442" width="160" height="96" rx="10"/><text class="h" x="840" y="466" text-anchor="middle">notify</text><text class="s" x="840" y="486" text-anchor="middle">webhook: generic,</text><text class="s" x="840" y="503" text-anchor="middle">Slack, Discord</text>
+  <path class="l" d="M120 394V438"/><path class="l" d="M300 394V438"/><path class="l" d="M480 394V438"/><path class="l" d="M660 394V438"/><path class="l" d="M840 394V438"/>
+</svg>

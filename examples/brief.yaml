@@ -1,0 +1,14 @@
+# An article brief: `openblog generate --brief examples/brief.yaml` (flags override the file).
+# Only `topic` is required; the same fields go in the POST /runs body and the dashboard's New run.
+topic: Cache invalidation strategies for HTTP APIs
+language: en
+audience: backend engineers who run their own APIs
+tone: dry and precise, with concrete examples
+targetKeyword: cache invalidation
+secondaryKeywords: [ttl, etag, cdn purge]
+minWords: 900
+maxWords: 1400
+notes: Compare TTL-based expiry with event-driven purges. Mention Redis only once.
+# Up to 5 pages the article must be grounded in and cite (fetched through the safe fetcher).
+sources:
+  - https://www.rfc-editor.org/rfc/rfc9111

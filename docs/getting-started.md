@@ -1,0 +1,94 @@
+# Getting started
+
+From nothing to a first draft, with Docker (the published image) or from source. Either way you need a text-generation provider: an [OpenRouter](https://openrouter.ai) key, any OpenAI-compatible endpoint (OpenAI, Azure OpenAI, Groq, LM Studio, vLLM, llama.cpp server), or a running [Ollama](https://ollama.com).
+
+Nothing goes live on its own: by default every article ends as a **draft** waiting for your approval ([Concepts](concepts.md#publication-policy)).
+
+## With Docker Compose (recommended)
+
+You need Docker with Compose. The image is `ghcr.io/lapht/openblogagent` (`linux/amd64` and `linux/arm64`).
+
+```bash
+git clone https://github.com/lapht/OpenBlogAgent.git && cd OpenBlogAgent   # for docker/docker-compose.yml
+cp .env.example .env
+docker compose -f docker/docker-compose.yml --profile server up -d server
+```
+
+Open <http://127.0.0.1:3000/>. On the first start the server generates an API key and the dashboard shows it once: keep it in a password manager (it is also in the `api-key` file of the data volume, and `openblog api-key rotate` replaces it).
+
+Then configure everything from **Settings** ([Configuration](configuration.md#from-the-dashboard)): pick the provider order, paste the provider key (stored encrypted, never shown again), choose the model and the publisher, and press **Test** next to each one. Go to **New run**, type a topic and start it. The run page follows the steps; when it ends `awaiting_approval`, read the article and press **Approve and publish**.
+
+![The run page with the article preview](img/dashboard-run.png)
+
+If you prefer files to the dashboard, put the same settings in `.env` (for example `OPENROUTER_API_KEY=...`) before starting: an environment variable wins over a stored setting and locks it ([precedence](configuration.md#bootstrap-runtime-and-stored-settings)).
+
+The CLI is in the same image:
+
+```bash
+docker compose -f docker/docker-compose.yml run --rm openblog generate "Why caching matters" --dry-run
+docker compose -f docker/docker-compose.yml run --rm openblog list
+```
+
+Data (the SQLite database, the secrets key, the API key) and Markdown output live in named volumes: see [Operations](operations.md#docker) for pinning a version, upgrading and backups.
+
+## From source
+
+You need Node 20 or 22 and npm.
+
+```bash
+git clone https://github.com/lapht/OpenBlogAgent.git && cd OpenBlogAgent
+npm ci
+npm run build
+cp .env.example .env
+```
+
+Edit `.env`: set `OPENROUTER_API_KEY`, or point `OLLAMA_BASE_URL` / `OLLAMA_MODEL` at your Ollama, or set `OPENAI_COMPATIBLE_BASE_URL` and `OPENAI_COMPATIBLE_MODEL` and list `openai-compatible` in `OPENBLOG_PROVIDERS`. Everything else has a working default ([Configuration](configuration.md)).
+
+1. **Check the setup** (no provider call, nothing written):
+
+   ```bash
+   npm start -- --help
+   npm start -- list        # "No runs stored yet." on a fresh install
+   ```
+
+2. **Dry run**: the whole pipeline with your provider, on a throwaway copy of the database, without publishing:
+
+   ```bash
+   npm start -- generate "Why caching matters" --dry-run
+   ```
+
+3. **First draft**: without `--dry-run`, the Markdown publisher writes `output/articles/{slug}.md` with `status: draft` front matter, and the run is stored:
+
+   ```bash
+   npm start -- generate "Why caching matters"
+   npm start -- list
+   ```
+
+4. **Publish it** when you have read it: `npm start -- approve <workflowId>` (the id is in the summary and in `list`).
+
+The server and the dashboard: `node apps/server/dist/main.js` (or `npm run dev`), then <http://127.0.0.1:3000/>.
+
+## A brief
+
+Only the topic is required. A run can carry a brief that every agent uses and that is stored with the run: `language` (default `OPENBLOG_CONTENT_LANGUAGE`), `audience`, `tone`, `targetKeyword`, `secondaryKeywords`, `minWords`, `maxWords`, `notes` and up to 5 `sources` (pages the article must be grounded in).
+
+```bash
+npm start -- generate "Cache invalidation" --audience "backend engineers" --tone "dry and precise" \
+  --keyword "cache invalidation" --min-words 800 --max-words 1400 --source https://example.com/post
+npm start -- generate --brief examples/brief.yaml --tone formal   # flags override the file
+```
+
+The same fields go in the `POST /runs` body and in the dashboard's **New run** form. An invalid brief is refused before any provider call (exit code `64`, HTTP `400`). See [`examples/`](../examples/README.md) for a brief file, a research sources file and a settings file.
+
+## What next
+
+- An article ended `needs_review`, `failed` or `duplicate`: [Operations](operations.md#run-statuses) explains each status and how to recover.
+- Publish to WordPress or Ghost: [Publishing](publishing.md).
+- Let it find topics and run on a schedule: [Concepts](concepts.md#research-backlog-and-scheduler).
+- Reach the server from another machine: [Security](security.md#exposing-the-server-on-purpose).
+
+## Troubleshooting
+
+`No LLM provider available. openrouter failed: … ollama failed: fetch failed` means every provider in `OPENBLOG_PROVIDERS` failed: OpenRouter is down or rate limiting, Ollama is not running, or `OLLAMA_BASE_URL` points to the wrong host (inside Docker, `127.0.0.1` is the container: use the host's address). The dashboard's provider **Test** shows which one and why.
+
+Behind a proxy that re-signs HTTPS, point Node at its CA instead of disabling verification: `NODE_EXTRA_CA_CERTS=/path/to/corporate-ca.pem`. Logs are JSON on stderr; `OPENBLOG_LOG_PRETTY=true` makes them readable ([Logs](operations.md#logs)).
