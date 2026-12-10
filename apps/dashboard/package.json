@@ -1,6 +1,6 @@
 {
   "name": "@openblog/dashboard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Local web dashboard of OpenBlogAgent: static assets served by @openblog/server, talking only to the HTTP API",
   "scripts": {

@@ -1,6 +1,6 @@
 {
   "name": "openblogagent",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "OpenBlogAgent monorepo foundations",
   "license": "MIT",
