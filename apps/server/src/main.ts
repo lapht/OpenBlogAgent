@@ -6,14 +6,25 @@ import { OPENBLOG_VERSION } from "@openblog/shared";
 import { buildServer } from "./app";
 import { startSchedulerLoop } from "./scheduler-loop";
 
+function printSetupCode(code: string): void {
+  const line = "=".repeat(64);
+  process.stderr.write(
+    `\n${line}\n  OpenBlogAgent setup code:  ${code}\n\n` +
+      "  Open the dashboard in your browser (http://<this machine>:3000/) and enter this code\n" +
+      "  to choose your password. It works once; a new one appears after a restart.\n" +
+      `${line}\n\n`
+  );
+}
+
 const bootstrap = async (): Promise<void> => {
   const env = loadEnv();
   // OPENBLOG_API_KEY wins; else the key in the data directory, generated on the first start.
   const apiKey = resolveApiKey(env);
   if (apiKey.source === "generated") {
-    // The only time the key is printed, on stderr and outside the JSON log (ADR-047).
+    // The only time the key is printed, on stderr and outside the JSON log (ADR-047). The dashboard
+    // signs in with a password (ADR-056); the key is for scripts.
     process.stderr.write(
-      `\nOpenBlogAgent generated an API key (stored in ${apiKey.path}, mode 0600):\n\n  ${apiKey.key}\n\n` +
+      `\nOpenBlogAgent generated an API key for scripts (stored in ${apiKey.path}, mode 0600):\n\n  ${apiKey.key}\n\n` +
         'Send it as "Authorization: Bearer <key>". Rotate it with `openblog api-key rotate`.\n\n'
     );
   }
@@ -30,7 +41,7 @@ const bootstrap = async (): Promise<void> => {
   const app = await buildServer({
     application,
     apiKey: createApiKeySource(apiKey),
-    firstRunApiKey: apiKey.source === "generated" ? apiKey.key : undefined,
+    onSetupCode: printSetupCode,
     allowedHosts: allowedHostNames(env),
     corsOrigins: env.OPENBLOG_CORS_ORIGINS?.split(",")
       .map((origin) => origin.trim())
@@ -41,6 +52,10 @@ const bootstrap = async (): Promise<void> => {
       version: OPENBLOG_VERSION
     }
   });
+
+  // A server without an owner prints the code that claims it (ADR-056), on stderr, outside the JSON log.
+  const setup = application.access?.setupCode();
+  if (setup?.fresh) printSetupCode(setup.code);
 
   // The automatic pipeline runs in this process (ADR-055); it waits until the settings enable it.
   const scheduler = startSchedulerLoop(application, logger);

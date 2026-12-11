@@ -13,7 +13,7 @@ docker run -d --name openblog --restart unless-stopped \
   -p 127.0.0.1:3000:3000 -v openblog-data:/app/data ghcr.io/lapht/openblogagent
 ```
 
-Open <http://127.0.0.1:3000/>. On the first start the server generates an API key and the dashboard shows it once: keep it in a password manager (it is also in the `api-key` file of the data volume, and `openblog api-key rotate` replaces it).
+Open <http://127.0.0.1:3000/> (from another device: `http://<server address>:3000/`, after publishing the port on that address, e.g. `-p 3000:3000`). The first page asks for the **setup code** that the server prints in its log when it starts: run `docker logs openblog`, copy the code (like `K7QM-3VTR-P9XA`) and choose a password. The address you used is remembered as allowed. From then on the dashboard asks only for the password. Forgot it? `docker exec openblog node apps/cli/dist/index.js password reset`, then use the new code from the log. Scripts can use the API key instead (`api-key` file in the volume, [Operations](operations.md#local-first-protection)).
 
 Then configure everything from **Settings** ([Configuration](configuration.md#from-the-dashboard)): pick the provider order, paste the provider key (stored encrypted, never shown again), choose the model and the publisher, and press **Test** next to each one. Go to **New run**, type a topic and start it. The run page follows the steps; when it ends `awaiting_approval`, read the article and press **Approve and publish**.
 
@@ -28,7 +28,7 @@ docker exec openblog node apps/cli/dist/index.js generate "Why caching matters" 
 docker exec openblog node apps/cli/dist/index.js list
 ```
 
-Everything (the SQLite database, the secrets key, the API key, the Markdown articles) lives in the `openblog-data` volume. Docker Compose works too ([Operations](operations.md#install-with-compose)); see [Operations](operations.md#docker) for pinning a version, upgrading and backups.
+Everything (the SQLite database, the secrets key, the password hash, the API key, the Markdown articles) lives in the `openblog-data` volume. Docker Compose works too ([Operations](operations.md#install-with-compose)); see [Operations](operations.md#docker) for pinning a version, upgrading and backups.
 
 ## From source
 

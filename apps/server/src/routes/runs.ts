@@ -7,7 +7,8 @@ import { articleBriefSchema, formatBriefIssues, type ArticleBrief } from "@openb
 import { ZodError } from "zod";
 
 import { ApiError } from "../errors";
-import { createApiKeyGuard, type ApiKeyOption } from "../plugins/auth";
+import { createAuthGuard } from "../plugins/access";
+import type { ApiKeyOption } from "../plugins/auth";
 import type { RunQueue } from "../run-queue";
 
 export interface RunRoutesOptions {
@@ -190,7 +191,7 @@ export async function registerRunRoutes(
   // Runs queued or executing in this process; a second resume of the same run is refused.
   const inFlight = new Set<string>();
 
-  app.addHook("onRequest", createApiKeyGuard(apiKey));
+  app.addHook("onRequest", createAuthGuard({ apiKey, access: application.access }));
 
   const reserveSlot = () => {
     const slot = queue.reserve();

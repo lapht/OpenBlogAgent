@@ -503,19 +503,19 @@
         <section id="start" aria-labelledby="start-title">
           <h2 id="start-title">Quick start</h2>
           <p class="sub">
-            You need Docker with Compose and a provider: an OpenRouter key, an OpenAI-compatible
-            endpoint, or a running Ollama.
+            You need Docker and a provider: an OpenRouter key, an OpenAI-compatible endpoint, or a
+            running Ollama. Nothing else to install.
           </p>
           <div class="copy-wrap">
-            <pre
-              id="quickstart"
-            ><code>git clone https://github.com/lapht/OpenBlogAgent.git &amp;&amp; cd OpenBlogAgent
-cp .env.example .env
-docker compose -f docker/docker-compose.yml --profile server up -d server</code></pre>
+            <pre id="quickstart"><code>docker run -d --name openblog --restart unless-stopped \
+  -p 127.0.0.1:3000:3000 -v openblog-data:/app/data ghcr.io/lapht/openblogagent</code></pre>
             <button class="btn copy" type="button" data-copy="quickstart">Copy</button>
           </div>
           <ol class="steps">
-            <li>Open <code>http://127.0.0.1:3000/</code> and keep the API key it shows once.</li>
+            <li>
+              Open <code>http://127.0.0.1:3000/</code>, enter the setup code from
+              <code>docker logs openblog</code> and choose a password.
+            </li>
             <li>
               In <strong>Settings</strong>, choose the provider and paste its key (stored
               encrypted), pick the publisher, press <strong>Test</strong>.
@@ -528,8 +528,7 @@ docker compose -f docker/docker-compose.yml --profile server up -d server</code>
           <p class="sub">
             Prefer the command line?
             <code
-              >docker compose -f docker/docker-compose.yml run --rm openblog generate "Why caching
-              matters"</code
+              >docker exec openblog node apps/cli/dist/index.js generate "Why caching matters"</code
             >. From source:
             <a href="https://github.com/lapht/OpenBlogAgent/blob/main/docs/getting-started.md"
               >Getting started</a
@@ -550,8 +549,8 @@ docker compose -f docker/docker-compose.yml --profile server up -d server</code>
             <div class="card">
               <h3>Local-first server</h3>
               <p>
-                Listens on loopback, needs an API key in a header, refuses unknown
-                <code>Host</code> names and sends a strict Content-Security-Policy.
+                Listens on loopback, signs in with a password you choose at first start, refuses
+                unknown <code>Host</code> names and sends a strict Content-Security-Policy.
               </p>
             </div>
             <div class="card">

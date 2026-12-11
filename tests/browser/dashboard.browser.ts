@@ -16,6 +16,18 @@ import type { ContentFetcher } from "../../packages/research/src";
 import { agentOf } from "../mocks/routed-provider";
 
 const API_KEY = "browser-smoke-key";
+let setupCode: string | undefined;
+
+/** Claims the server with its setup code and returns a session token (ADR-056). */
+function signIn(application: {
+  access?: {
+    setupCode(): { code: string } | undefined;
+    claim(input: { code: string; password: string }): { token: string };
+  };
+}): string {
+  const access = application.access!;
+  return access.claim({ code: access.setupCode()!.code, password: "a long password" }).token;
+}
 /** Set to a directory to save screenshots of the views (light and dark) for the docs. */
 const SCREENSHOTS = process.env.OPENBLOG_SCREENSHOTS_DIR;
 
@@ -84,8 +96,10 @@ describe("dashboard in a browser", () => {
     const app = await buildServer({
       application,
       apiKey: API_KEY,
-      // As on a first start: the dashboard offers the generated key once.
-      firstRunApiKey: API_KEY,
+      // As on a first start: the server prints the setup code to its log (ADR-056).
+      onSetupCode: (code) => {
+        setupCode = code;
+      },
       dashboardRoot: path.join(__dirname, "../../apps/dashboard/dist")
     });
     await app.listen({ host: "127.0.0.1", port: 0 });
@@ -107,11 +121,30 @@ describe("dashboard in a browser", () => {
   });
 
   it("starts a run, revises it from needs_review and approves it", async () => {
-    // First-run screen: the generated key is shown once and kept in the browser.
+    // First start: the setup code from the log and a new password (ADR-056).
     await page.goto(`${baseUrl}/`);
     await expect.poll(() => page.locator("h1").textContent()).toBe("Welcome to OpenBlogAgent");
-    expect(await page.inputValue("input[name=apiKey]")).toBe(API_KEY);
+    await page.fill("input[name=code]", setupCode!.toLowerCase());
+    await page.fill("input[name=password]", "a long password");
+    await page.fill("input[name=confirm]", "a different one");
     await page.click("button:has-text('Continue')");
+    await page.waitForSelector("text=The two passwords differ.");
+    await page.fill("input[name=confirm]", "a long password");
+    await page.click("button:has-text('Continue')");
+    await page.waitForSelector("text=No runs yet.");
+    // Nothing secret is kept by the page; the session is an HttpOnly cookie.
+    expect(await page.evaluate(() => JSON.stringify(window.localStorage))).not.toContain(
+      "a long password"
+    );
+
+    // Sign out and back in with the password.
+    await page.click("#sign-out");
+    await expect.poll(() => page.locator("h1").textContent()).toBe("Sign in");
+    await page.fill("input[name=password]", "wrong password!");
+    await page.click("button:has-text('Sign in')");
+    await page.waitForSelector("text=Wrong password.");
+    await page.fill("input[name=password]", "a long password");
+    await page.click("button:has-text('Sign in')");
     await page.waitForSelector("text=No runs yet.");
 
     // New run with a keyword the fake article never uses: the gate parks it for review.
@@ -217,10 +250,10 @@ describe("topic backlog in a browser", () => {
 
     browser = await chromium.launch();
     const browserContext = await browser.newContext({ viewport: { width: 1200, height: 900 } });
-    // Signed in already: the key is in the browser's storage, as after the first-run screen.
-    await browserContext.addInitScript((key) => {
-      window.localStorage.setItem("openblog.apiKey", key);
-    }, API_KEY);
+    // Signed in already, as after the first-run screen: a session cookie.
+    await browserContext.addCookies([
+      { name: "openblog_session", value: signIn(application), url: baseUrl }
+    ]);
     page = await browserContext.newPage();
     page.on("pageerror", (error) => {
       throw error;
@@ -357,9 +390,9 @@ describe("configuration in a browser", () => {
 
     browser = await chromium.launch();
     const browserContext = await browser.newContext({ viewport: { width: 1200, height: 900 } });
-    await browserContext.addInitScript((key) => {
-      window.localStorage.setItem("openblog.apiKey", key);
-    }, API_KEY);
+    await browserContext.addCookies([
+      { name: "openblog_session", value: signIn(application), url: baseUrl }
+    ]);
     page = await browserContext.newPage();
     page.on("pageerror", (error) => {
       throw error;

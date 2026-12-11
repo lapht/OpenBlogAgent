@@ -10,7 +10,8 @@ import {
 } from "@openblog/app";
 
 import { ApiError } from "../errors";
-import { createApiKeyGuard, type ApiKeyOption } from "../plugins/auth";
+import { createAuthGuard } from "../plugins/access";
+import type { ApiKeyOption } from "../plugins/auth";
 
 export interface TopicRoutesOptions {
   application: Application;
@@ -141,7 +142,7 @@ export async function registerTopicRoutes(
   app: FastifyInstance,
   { application, apiKey }: TopicRoutesOptions
 ): Promise<void> {
-  app.addHook("onRequest", createApiKeyGuard(apiKey));
+  app.addHook("onRequest", createAuthGuard({ apiKey, access: application.access }));
 
   const research = (): ResearchService => {
     if (!application.research) {

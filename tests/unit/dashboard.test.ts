@@ -6,7 +6,6 @@ import {
   availableActions,
   briefToFormValues,
   candidateSources,
-  createKeyStore,
   filterCandidates,
   parseBriefFields,
   changesBody,
@@ -166,14 +165,20 @@ describe("dashboard API client", () => {
     });
   });
 
-  it("returns the first-run key once and null when the server has none to give", async () => {
+  it("marks every call as the dashboard's and signs in with a password", async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(json({ apiKey: "generated", shownOnce: true }))
-      .mockResolvedValueOnce(json({ error: "Not found", code: "not_found" }, 404));
+      .mockResolvedValueOnce(json({ authenticated: false, claimed: true, setupCompleted: false }))
+      .mockResolvedValueOnce(json({ authenticated: true, claimed: true, setupCompleted: false }));
     const api = client(fetchMock, null);
-    expect(await api.firstRunKey()).toBe("generated");
-    expect(await api.firstRunKey()).toBeNull();
+    expect(await api.session()).toMatchObject({ claimed: true });
+    await api.login("a long password");
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe("/auth/login");
+    expect(init.credentials).toBe("same-origin");
+    expect((init.headers as Record<string, string>)["x-openblog-request"]).toBe("1");
+    expect((init.headers as Record<string, string>).authorization).toBeUndefined();
+    expect(JSON.parse(String(init.body))).toEqual({ password: "a long password" });
   });
 });
 
@@ -456,37 +461,6 @@ describe("dashboard state", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("keeps the key in storage, and in memory when storage throws", () => {
-    const map = new Map<string, string>();
-    const storage = {
-      getItem: (key: string) => map.get(key) ?? null,
-      setItem: (key: string, value: string) => void map.set(key, value),
-      removeItem: (key: string) => void map.delete(key)
-    };
-    const keys = createKeyStore(storage);
-    keys.set("abc");
-    expect(createKeyStore(storage).get()).toBe("abc");
-    keys.clear();
-    expect(keys.get()).toBeUndefined();
-
-    const broken = {
-      getItem: () => {
-        throw new Error("blocked");
-      },
-      setItem: () => {
-        throw new Error("blocked");
-      },
-      removeItem: () => {
-        throw new Error("blocked");
-      }
-    };
-    const fallback = createKeyStore(broken);
-    fallback.set("mem");
-    expect(fallback.get()).toBe("mem");
-    fallback.clear();
-    expect(fallback.get()).toBeUndefined();
   });
 });
 

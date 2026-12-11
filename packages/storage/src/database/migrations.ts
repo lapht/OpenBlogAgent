@@ -266,6 +266,25 @@ const migrations: Migration[] = [
         PRIMARY KEY (kind, ref_id, model)
       );
     `);
+  },
+
+  // v15: dashboard access (ADR-056): small server state (password hash, learned hosts, setup
+  // progress) and login sessions, stored by the SHA-256 of their token.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS server_state (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+      );
+    `);
   }
 ];
 

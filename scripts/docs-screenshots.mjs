@@ -199,6 +199,10 @@ async function main() {
   await server.listen({ host: "127.0.0.1", port: 0 });
   const base = `http://127.0.0.1:${server.server.address().port}`;
 
+  // Signed in as after the first-run screen (ADR-056).
+  const access = application.access;
+  const session = access.claim({ code: access.setupCode().code, password: "demo password" }).token;
+
   const browser = await chromium.launch();
   try {
     const shoot = async (
@@ -211,7 +215,7 @@ async function main() {
         deviceScaleFactor: 2,
         colorScheme: scheme
       });
-      await page.addInitScript((key) => localStorage.setItem("openblog.apiKey", key), API_KEY);
+      await page.context().addCookies([{ name: "openblog_session", value: session, url: base }]);
       await page.goto(`${base}/${hash}`);
       if (wait) await page.waitForSelector(wait);
       await page.waitForLoadState("networkidle");

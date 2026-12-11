@@ -1,7 +1,7 @@
 import { createApiClient } from "./api.js";
-import type { ViewContext } from "./context.js";
+import { errorMessage, type ViewContext } from "./context.js";
 import { h, replaceChildren } from "./dom.js";
-import { createKeyStore, parseRoute, type KeyStorage } from "./state.js";
+import { parseRoute, type BrowserStorage } from "./state.js";
 import { renderNewRun } from "./views/new-run.js";
 import { renderRun } from "./views/run.js";
 import { renderRuns } from "./views/runs.js";
@@ -9,7 +9,7 @@ import { renderSettings } from "./views/settings.js";
 import { renderSetup } from "./views/setup.js";
 import { renderTopics } from "./views/topics.js";
 
-const storage = ((): KeyStorage | undefined => {
+const storage = ((): BrowserStorage | undefined => {
   try {
     return window.localStorage;
   } catch {
@@ -17,8 +17,8 @@ const storage = ((): KeyStorage | undefined => {
   }
 })();
 
-const keys = createKeyStore(storage);
-const api = createApiClient({ getKey: () => keys.get() });
+const api = createApiClient({});
+let signedIn = false;
 
 const main = document.getElementById("main")!;
 const toasts = document.getElementById("toasts")!;
@@ -44,7 +44,6 @@ function toast(message: string, tone: "ok" | "bad" = "ok"): void {
 
 const context: ViewContext = {
   api,
-  keys,
   toast,
   navigate(hash) {
     if (location.hash === hash) void render();
@@ -58,19 +57,32 @@ const context: ViewContext = {
     return poller;
   },
   unauthorized() {
-    keys.clear();
-    toast("The API key was refused; enter it again.", "bad");
+    signedIn = false;
+    toast("Your session ended; sign in again.", "bad");
     void render();
   }
 };
 
 async function render(): Promise<void> {
   leave();
-  signOut.hidden = !keys.get();
-  if (!keys.get()) {
-    await renderSetup(main, context, () => void render());
-    return;
+  if (!signedIn) {
+    try {
+      const session = await api.session();
+      signedIn = session.authenticated;
+      if (!signedIn) {
+        signOut.hidden = true;
+        renderSetup(main, context, session, () => {
+          signedIn = true;
+          void render();
+        });
+        return;
+      }
+    } catch (error) {
+      replaceChildren(main, h("p", { class: "error", role: "alert" }, errorMessage(error)));
+      return;
+    }
   }
+  signOut.hidden = false;
   const route = parseRoute(location.hash);
   document.querySelectorAll<HTMLAnchorElement>("nav a").forEach((link) => {
     const section = route.name === "run" ? "runs" : route.name;
@@ -130,8 +142,13 @@ themeButton.addEventListener("click", () => {
 });
 
 signOut.addEventListener("click", () => {
-  keys.clear();
-  void render();
+  void api
+    .logout()
+    .catch(() => undefined)
+    .finally(() => {
+      signedIn = false;
+      void render();
+    });
 });
 
 api

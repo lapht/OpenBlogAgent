@@ -12,6 +12,7 @@ import {
   createApiKeySource,
   createApplication,
   resolveApiKey,
+  type Application,
   rotateApiKey
 } from "../../packages/app/src";
 import { allowedHostNames, loadEnv, resolveDataDir } from "../../packages/config/src";
@@ -79,6 +80,9 @@ describe("local-first server", () => {
   describe("Host allowlist", () => {
     it("rejects a foreign Host even with a valid key, on every route", async () => {
       const app = await server();
+      // Claimed: no setup exception any more (ADR-056).
+      const { access } = (app as unknown as { application: Application }).application;
+      access!.claim({ code: access!.setupCode()!.code, password: "a-long-password" });
       for (const url of ["/runs", "/health", "/version", "/topics"]) {
         const response = await app.inject({
           method: "GET",
@@ -187,31 +191,6 @@ describe("local-first server", () => {
         stdout: () => undefined
       });
       expect(refused).toBe(1);
-    });
-  });
-
-  describe("first run", () => {
-    it("shows a generated key once, and only to a loopback client", async () => {
-      const app = await server({ firstRunApiKey: "generated-key" });
-
-      const remote = await app.inject({
-        method: "GET",
-        url: "/setup/api-key",
-        remoteAddress: "192.168.1.50"
-      });
-      expect(remote.statusCode).toBe(404);
-
-      const local = await app.inject({ method: "GET", url: "/setup/api-key" });
-      expect(local.statusCode).toBe(200);
-      expect(local.json()).toEqual({ apiKey: "generated-key", shownOnce: true });
-      expect(local.headers["cache-control"]).toBe("no-store");
-
-      expect((await app.inject({ method: "GET", url: "/setup/api-key" })).statusCode).toBe(404);
-    });
-
-    it("never shows a key that was not generated at this start", async () => {
-      const app = await server();
-      expect((await app.inject({ method: "GET", url: "/setup/api-key" })).statusCode).toBe(404);
     });
   });
 

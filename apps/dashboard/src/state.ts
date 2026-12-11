@@ -303,42 +303,10 @@ export function startPoller(options: PollerOptions): Poller {
 }
 
 /** Storage that may throw (private windows, blocked site data). */
-export interface KeyStorage {
+export interface BrowserStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
-}
-
-const KEY_NAME = "openblog.apiKey";
-
-/** The API key, kept in this browser only; every access tolerates a storage that throws. */
-export function createKeyStore(storage: KeyStorage | undefined) {
-  let memory: string | undefined;
-  return {
-    get(): string | undefined {
-      try {
-        return storage?.getItem(KEY_NAME) ?? memory;
-      } catch {
-        return memory;
-      }
-    },
-    set(value: string): void {
-      memory = value;
-      try {
-        storage?.setItem(KEY_NAME, value);
-      } catch {
-        // kept in memory for this tab only
-      }
-    },
-    clear(): void {
-      memory = undefined;
-      try {
-        storage?.removeItem(KEY_NAME);
-      } catch {
-        // nothing stored
-      }
-    }
-  };
 }
 
 export interface SettingChange {

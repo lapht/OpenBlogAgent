@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- First access for non-technical users (ADR-056): a new server prints a one-time setup code in its log; the dashboard, opened from any device, asks for it and for a new password. The host used is remembered as allowed, the browser gets an `HttpOnly` session cookie (CSRF-protected), and wrong codes or passwords are rate-limited. `openblog password reset` starts over. The API key keeps working for scripts. New endpoints `GET /auth/session`, `POST /setup/claim`, `POST /auth/login`, `POST /auth/logout`, `POST /setup/complete`; migration v15. `GET /setup/api-key` is removed.
+
 - Self-contained image (ADR-055): `docker run -d -p 127.0.0.1:3000:3000 -v openblog-data:/app/data ghcr.io/lapht/openblogagent` is the whole installation. The image starts the server by default (dashboard, API and a built-in scheduler, `OPENBLOG_SCHEDULER_ENABLED` and `OPENBLOG_SCHEDULE_INTERVAL_MINUTES`, picked up without a restart), keeps everything in one volume, has a health check, and ships a multilingual embeddings model run locally on the CPU (`OPENBLOG_EMBEDDINGS_PROVIDER=local`, the new default; `OPENBLOG_EMBEDDINGS_MODEL_DIR`), so semantic duplicate checks work offline and without a key. `npm run models:fetch` downloads the pinned model for source checkouts.
 
 - Project site at https://lapht.github.io/OpenBlogAgent/ (`site/`, plain HTML and CSS, light and dark, readable on a phone), published by `.github/workflows/pages.yml` (actions pinned to SHAs, rebuilt on release with the latest version).

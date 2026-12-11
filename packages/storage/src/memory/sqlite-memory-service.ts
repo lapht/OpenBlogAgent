@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { TopicBacklogStore } from "../backlog";
 import { EmbeddingStore } from "../embeddings";
+import { ServerStateStore } from "../access";
 import { SchedulerStore } from "../scheduler";
 import { SecretStore } from "../secrets";
 import { SettingsStore } from "../settings";
@@ -32,6 +33,8 @@ export interface SQLiteMemoryServiceHandle {
   secrets: SecretStore;
   /** Embedding vectors for semantic duplicate detection in the same database. */
   embeddings: EmbeddingStore;
+  /** Dashboard access: password hash, learned hosts, sessions (ADR-056). */
+  serverState: ServerStateStore;
   disconnect(): Promise<void>;
 }
 
@@ -62,6 +65,7 @@ export async function createSQLiteMemoryService(
     settings: new SettingsStore(db),
     secrets: new SecretStore(db),
     embeddings: new EmbeddingStore(db),
+    serverState: new ServerStateStore(db),
     async disconnect(): Promise<void> {
       await connection.disconnect();
     }
