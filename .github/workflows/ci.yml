@@ -128,7 +128,12 @@ jobs:
           docker port openblog-ci-server-1 3000 | grep -qx "127.0.0.1:3000"
           test "$(curl -fsS http://127.0.0.1:3000/version | jq -r .version)" = "$expected"
           # Local-first (ADR-047): a foreign Host is refused, and the generated key is in the volume, 0600.
-          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: attacker.example' http://127.0.0.1:3000/health)" = "421"
+          # Until the server is claimed (ADR-056) only the page, /health, /version and the claim are open to it.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: attacker.example' http://127.0.0.1:3000/runs)" = "421"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: attacker.example' http://127.0.0.1:3000/settings)" = "421"
+          # The setup code is in the log, once.
+          docker logs openblog-ci-server-1 2>&1 | grep -q 'OpenBlogAgent setup code:'
+          test "$(curl -fsS http://127.0.0.1:3000/auth/session | jq -r .claimed)" = "false"
           test "$($COMPOSE exec -T server stat -c %a /app/data/api-key)" = "600"
           key="$($COMPOSE exec -T server cat /app/data/api-key)"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:3000/runs)" = "401"
