@@ -21,6 +21,7 @@ import {
   type RevertedPost
 } from "./autopilot-guard";
 import type { ProfileService } from "./profile";
+import type { TopicSelector } from "./selection";
 import type { CollectOutcome, ResearchService } from "./research";
 
 const LOCK_NAME = "schedule-run-once";
@@ -167,6 +168,8 @@ export interface SchedulerServiceOptions {
   research: ResearchService;
   /** The editorial profile, kept current before each collection (ADR-060). */
   profile?: ProfileService;
+  /** How the autopilot picks the next topic (ADR-062); without it, the best `new` one by score. */
+  selector?: TopicSelector;
   workflow: ArticleGenerationWorkflow;
   memory?: MemoryPort;
   logger: ILogger;
@@ -416,12 +419,30 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
   };
 
   /**
-   * The best accepted candidate. With the autopilot and none accepted, the best new one is
-   * accepted on the spot, with the model's proposal when it has one (ADR-058).
+   * The best accepted candidate. With the autopilot and none accepted, it chooses one itself: with
+   * the selector, by judgment and variety (ADR-062), else the best `new` one by score (ADR-058).
    */
-  function nextCandidate(events: AutopilotEvent[]): CandidateRecord | undefined {
+  async function nextCandidate(events: AutopilotEvent[]): Promise<CandidateRecord | undefined> {
     const [accepted] = research.list({ status: "accepted", limit: 1 });
     if (accepted || !autopilot) return accepted;
+    if (options.selector) {
+      const selection = await options.selector.select(AUTOPILOT_ACTOR);
+      for (const { candidate, reason } of selection.dropped) {
+        events.push({
+          action: "skipped",
+          candidateId: candidate.id,
+          detail: `${candidate.title}: ${reason}`
+        });
+      }
+      if (selection.chosen) {
+        events.push({
+          action: "accepted",
+          candidateId: selection.chosen.id,
+          detail: `${selection.chosen.title}: ${selection.chosen.decisionNote ?? ""}`
+        });
+      }
+      return selection.chosen;
+    }
     const [best] = research.list({ status: "new", limit: 1 });
     if (!best) return undefined;
     const chosen = research.accept(best.id, {
@@ -511,7 +532,7 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
       let last: Extract<RunOnceOutcome, { status: "ran" }> | undefined;
       const tries = autopilot ? AUTOPILOT_CANDIDATES_PER_CALL : 1;
       for (let attempt = 0; attempt < tries; attempt += 1) {
-        const candidate = nextCandidate(events);
+        const candidate = await nextCandidate(events);
         if (!candidate) break;
 
         const brief = articleBriefSchema.safeParse({

@@ -41,6 +41,7 @@ import { loadPromptOverrides } from "./prompts";
 import { createConnectionTester, type ConnectionTester } from "./connections";
 import { createResearchService, type ResearchService } from "./research";
 import { createProfileService, type ProfileService } from "./profile";
+import { createTopicSelector } from "./selection";
 import { createSchedulerService, type SchedulerService } from "./scheduler";
 import { createSettingsService, openSecrets, type SettingsService } from "./settings";
 import { createEmbeddingProvider, createSemanticIndex, type SemanticIndex } from "./semantic";
@@ -117,6 +118,16 @@ export {
   type ResearchService
 } from "./research";
 export { createAutoSources, MAX_ACTIVE_FEEDS, type AutoSources } from "./auto-sources";
+export {
+  createTopicSelector,
+  isTimely,
+  pickBest,
+  rotationRanks,
+  shortlist,
+  varietyFilter,
+  type SelectionOutcome,
+  type TopicSelector
+} from "./selection";
 export {
   createProfileService,
   PROFILE_REFRESH_DAYS,
@@ -544,6 +555,18 @@ async function buildRuntime(
             },
             research,
             profile,
+            selector: createTopicSelector({
+              config,
+              research,
+              backlog: memoryStore.backlog,
+              profile,
+              llm,
+              semantic,
+              logger,
+              clock: overrides.clock ?? (() => new Date()),
+              recordUsage: (kind, usage) =>
+                memoryStore.scheduler.recordModelUsage(kind, usage, overrides.clock?.())
+            }),
             workflow,
             memory,
             logger,

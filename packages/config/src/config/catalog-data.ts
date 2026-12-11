@@ -133,6 +133,7 @@ export const SETTING_GROUPS = [
       "OPENBLOG_AUTOPILOT",
       "OPENBLOG_AUTOPILOT_MAX_REVISIONS",
       "OPENBLOG_AUTOPILOT_PAUSE_AFTER_FAILURES",
+      "OPENBLOG_SELECTION_MAX_SAME_SUBJECT",
       "OPENBLOG_POSTS_PER_WEEK",
       "OPENBLOG_PUBLISH_DAYS",
       "OPENBLOG_PUBLISH_TIME",
@@ -215,6 +216,8 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
     "Unattended mode: picks candidates, revises, resumes and discards runs so nothing waits for a person",
   OPENBLOG_AUTOPILOT_MAX_REVISIONS:
     "Automatic revisions of an article that fails the checks before the autopilot discards it (0-5)",
+  OPENBLOG_SELECTION_MAX_SAME_SUBJECT:
+    "With the autopilot, articles in a row on one subject before another subject must come next (0: no limit)",
   OPENBLOG_AUTOPILOT_PAUSE_AFTER_FAILURES:
     "Consecutive failed runs after which the autopilot pauses itself until a probe succeeds",
   OPENBLOG_SCHEDULE_INTERVAL_MINUTES:

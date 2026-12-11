@@ -349,6 +349,11 @@ const migrations: Migration[] = [
       );
     `);
     addMissingColumns(db, "topic_candidates", { subject: "TEXT" });
+  },
+
+  // v19: the model's editorial judgment of a candidate, kept with it (ADR-062).
+  (db) => {
+    addMissingColumns(db, "topic_candidates", { judgment_json: "TEXT" });
   }
 ];
 

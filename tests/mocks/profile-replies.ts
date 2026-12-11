@@ -28,4 +28,5 @@ export function profileReply(
 }
 
 /** Whether a prompt is the profile agent's. */
-export const isProfilePrompt = (prompt: string): boolean => prompt.includes("editor-in-chief");
+export const isProfilePrompt = (prompt: string): boolean =>
+  prompt.includes("editor-in-chief planning a blog");

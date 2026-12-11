@@ -52,8 +52,22 @@ export interface CandidateRecord {
   enrichment: CandidateEnrichment | null;
   /** The profile subject it belongs to, when its source knows (ADR-061). */
   subject: string | null;
+  /** The model's judgment, once the autopilot shortlisted it (ADR-062). */
+  judgment: CandidateJudgment | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** The model's editorial judgment of a candidate against the profile (ADR-062), 0 to 10 each. */
+export interface CandidateJudgment {
+  relevance: number;
+  timeliness: number;
+  value: number;
+  /** Higher is worse: thin, misleading, controversial or hard to ground. */
+  risk: number;
+  reason: string;
+  model: string | null;
+  judgedAt: string;
 }
 
 /** A scored candidate ready to be stored. */
@@ -120,6 +134,7 @@ interface CandidateRow {
   workflow_id: string | null;
   enrichment_json: string | null;
   subject: string | null;
+  judgment_json: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -224,6 +239,27 @@ export class TopicBacklogStore {
     return outcome;
   }
 
+  /** Stores the model's judgment of a candidate; status and score are untouched. */
+  setJudgment(idOrPrefix: string, judgment: CandidateJudgment): CandidateRecord {
+    const candidate = this.get(idOrPrefix);
+    this.db
+      .prepare("UPDATE topic_candidates SET judgment_json = ?, updated_at = ? WHERE id = ?")
+      .run(JSON.stringify(judgment), judgment.judgedAt, candidate.id);
+    return this.mustGet(candidate.id);
+  }
+
+  /** The candidates that started runs, most recent first: what the variety rules look at. */
+  recentlyUsed(limit = 10): CandidateRecord[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT * FROM topic_candidates WHERE status = 'used'
+           ORDER BY updated_at DESC, rowid DESC LIMIT ?`
+        )
+        .all(limit) as CandidateRow[]
+    ).map((row) => this.map(row));
+  }
+
   /** Whether a candidate with this URL key is stored, whatever its status. */
   hasUrlKey(key: string): boolean {
     return (
@@ -276,7 +312,7 @@ export class TopicBacklogStore {
   /** Accepts a `new` or `dropped` candidate (or updates an accepted one's brief). */
   accept(
     idOrPrefix: string,
-    decision: { by: string; brief?: Record<string, unknown>; now?: Date }
+    decision: { by: string; brief?: Record<string, unknown>; note?: string; now?: Date }
   ): CandidateRecord {
     const candidate = this.get(idOrPrefix);
     if (candidate.status === "used") {
@@ -286,7 +322,7 @@ export class TopicBacklogStore {
     this.db
       .prepare(
         `UPDATE topic_candidates
-         SET status = 'accepted', brief_json = ?, decided_by = ?, decision_note = NULL,
+         SET status = 'accepted', brief_json = ?, decided_by = ?, decision_note = ?,
              decided_at = ?, updated_at = ?
          WHERE id = ?`
       )
@@ -297,6 +333,7 @@ export class TopicBacklogStore {
             ? JSON.stringify(candidate.brief)
             : null,
         decision.by,
+        decision.note ?? null,
         now,
         now,
         candidate.id
@@ -420,6 +457,7 @@ export class TopicBacklogStore {
         ? (JSON.parse(row.enrichment_json) as CandidateEnrichment)
         : null,
       subject: row.subject ?? null,
+      judgment: row.judgment_json ? (JSON.parse(row.judgment_json) as CandidateJudgment) : null,
       createdAt: row.created_at,
       updatedAt: row.updated_at
     };

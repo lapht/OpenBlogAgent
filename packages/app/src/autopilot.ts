@@ -57,7 +57,14 @@ export function nextAutopilotAction(
 /** One thing the autopilot did during a scheduler call; also kept as a decision on the run. */
 export interface AutopilotEvent {
   action:
-    "accepted" | "revised" | "resumed" | "retry_scheduled" | "discarded" | "paused" | "unpublished";
+    | "accepted"
+    | "skipped"
+    | "revised"
+    | "resumed"
+    | "retry_scheduled"
+    | "discarded"
+    | "paused"
+    | "unpublished";
   workflowId?: string;
   candidateId?: string;
   detail: string;
