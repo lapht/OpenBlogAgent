@@ -94,6 +94,16 @@ export class SchedulerStore {
     return { runs: runs.count, costUsd: cost.cost ?? 0 };
   }
 
+  /** Scheduler calls that started a run since `since` (the weekly and daily rhythm). */
+  runsStartedSince(since: Date): number {
+    const row = this.db
+      .prepare(
+        "SELECT COUNT(*) AS count FROM scheduler_runs WHERE status = 'ran' AND started_at >= ?"
+      )
+      .get(since.toISOString()) as { count: number };
+    return row.count;
+  }
+
   /** Stores the outcome of a scheduler call and keeps only the latest ones. */
   recordRun(record: SchedulerRunRecord): void {
     this.db.transaction(() => {

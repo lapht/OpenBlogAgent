@@ -8,6 +8,66 @@ export interface SessionState {
   setupCompleted: boolean;
 }
 
+export interface Preset {
+  id: "economy" | "balanced" | "quality";
+  label: string;
+  description: string;
+  models: Record<
+    "OPENROUTER_MODEL" | "OPENBLOG_MODEL_WRITER" | "OPENBLOG_MODEL_EDITOR",
+    string
+  > | null;
+  costPerArticle: number | null;
+  costPerMonth: number | null;
+}
+
+export interface TrialResult {
+  status: string;
+  topic: string;
+  title: string | null;
+  markdown: string | null;
+  metaDescription: string | null;
+  category: string | null;
+  tags: string[];
+  violations: Array<{ code: string; severity: string; message: string }>;
+  totalTokens: number;
+  costUsd: number;
+  durationMs: number;
+  error?: { code: string; message: string };
+}
+
+export type TrialJob =
+  | { status: "running"; topic: string; startedAt: string }
+  | { status: "done"; topic: string; startedAt: string; result: TrialResult };
+
+export interface Overview {
+  setupCompleted: boolean;
+  autopilot: { enabled: boolean; intervalMinutes: number; policy: string };
+  rhythm: {
+    postsPerWeek: number | null;
+    publishDays: string[] | null;
+    publishTime: string | null;
+    timezone: string;
+    nextSlot: string | null;
+  } | null;
+  month: { costUsd: number; cap: number | null } | null;
+  blockedBy: { reason: string; detail: string } | null;
+  lastCall: {
+    status: string;
+    reason: string | null;
+    detail: string | null;
+    startedAt: string;
+  } | null;
+  acceptedWaiting: number;
+  recentRuns: Array<{
+    workflowId: string;
+    topic: string;
+    status: string;
+    createdAt: string;
+    costUsd: number;
+  }>;
+  problems: string[];
+}
+
 export interface RunReview {
   overall: number;
   scores: Record<string, number>;
@@ -332,6 +392,17 @@ export function createApiClient(options: ApiClientOptions) {
       request<SessionState>("POST", "/setup/claim", { code, password }),
     login: (password: string) => request<SessionState>("POST", "/auth/login", { password }),
     logout: () => request<{ authenticated: false }>("POST", "/auth/logout"),
+    /** Marks the setup wizard as done; the home page becomes the status page. */
+    completeSetup: () => request<SessionState>("POST", "/setup/complete"),
+    presets: (perWeek: number) =>
+      request<{ pricesAvailable: boolean; presets: Preset[] }>(
+        "GET",
+        `/setup/presets?perWeek=${perWeek}`
+      ),
+    startTrial: (topic?: string) =>
+      request<{ jobId: string; topic: string }>("POST", "/setup/trial", topic ? { topic } : {}),
+    trial: (jobId: string) => request<TrialJob>("GET", `/setup/trial/${id(jobId)}`),
+    overview: () => request<Overview>("GET", "/overview"),
     listRuns: (limit = 50) =>
       request<{ runs: RunSummary[] }>("GET", `/runs?limit=${limit}`).then((result) => result.runs),
     getRun: (workflowId: string) => request<RunDetails>("GET", `/runs/${id(workflowId)}`),

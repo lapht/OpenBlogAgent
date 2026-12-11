@@ -16,6 +16,7 @@ import { registerHealthRoute } from "./routes/health";
 import { registerRunRoutes } from "./routes/runs";
 import { registerSecretRoutes } from "./routes/secrets";
 import { registerSettingsRoutes } from "./routes/settings";
+import { registerSetupRoutes, type SetupRoutesOptions } from "./routes/setup";
 import { registerTopicRoutes } from "./routes/topics";
 import { registerVersionRoute, type VersionPayload } from "./routes/version";
 import { RunQueue } from "./run-queue";
@@ -34,6 +35,8 @@ export interface BuildServerOptions {
   apiKey?: ApiKeyOption;
   /** `Host` names answered besides localhost, 127.0.0.1 and ::1; any other gets 421. */
   allowedHosts?: string[];
+  /** Replaces the OpenRouter price list request of the setup wizard (tests). */
+  fetchPrices?: SetupRoutesOptions["fetchPrices"];
   /** Called with the setup code when one is created (ADR-056); `main.ts` prints it to the log. */
   onSetupCode?: (code: string) => void;
   /** Origins allowed to call the server from a browser; none by default. */
@@ -131,6 +134,13 @@ export const buildServer = async (options?: BuildServerOptions): Promise<Fastify
     );
     await app.register(async (scope) =>
       registerSettingsRoutes(scope, { application, apiKey: options?.apiKey })
+    );
+    await app.register(async (scope) =>
+      registerSetupRoutes(scope, {
+        application,
+        apiKey: options?.apiKey,
+        ...(options?.fetchPrices ? { fetchPrices: options.fetchPrices } : {})
+      })
     );
   }
 

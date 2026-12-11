@@ -1,0 +1,172 @@
+// Every string of the setup wizard and the status page, in one place so the UI can be translated
+// later (ADR-057). Plain words: the reader may never have heard of an API or a model.
+
+export const LANGUAGES: Array<[code: string, name: string]> = [
+  ["en", "English"],
+  ["it", "Italiano"],
+  ["es", "Español"],
+  ["fr", "Français"],
+  ["de", "Deutsch"],
+  ["pt", "Português"],
+  ["nl", "Nederlands"],
+  ["pl", "Polski"],
+  ["sv", "Svenska"],
+  ["da", "Dansk"],
+  ["no", "Norsk"],
+  ["fi", "Suomi"],
+  ["cs", "Čeština"],
+  ["ro", "Română"],
+  ["el", "Ελληνικά"],
+  ["tr", "Türkçe"],
+  ["ru", "Русский"],
+  ["uk", "Українська"],
+  ["ja", "日本語"],
+  ["zh", "中文"],
+  ["ko", "한국어"],
+  ["ar", "العربية"],
+  ["hi", "हिन्दी"]
+];
+
+export const AUDIENCES = [
+  "Curious beginners",
+  "Hobbyists who know the basics",
+  "Professionals of the field",
+  "Experts and specialists"
+];
+
+export const TONES = [
+  "Friendly and clear",
+  "Practical and direct",
+  "Technical and precise",
+  "Warm and personal"
+];
+
+export const WEEKDAY_NAMES: Array<[code: string, name: string]> = [
+  ["mon", "Mon"],
+  ["tue", "Tue"],
+  ["wed", "Wed"],
+  ["thu", "Thu"],
+  ["fri", "Fri"],
+  ["sat", "Sat"],
+  ["sun", "Sun"]
+];
+
+export const WIZARD = {
+  title: "Set up your blog",
+  intro: "Five short steps. Everything can be changed later in Settings.",
+  stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
+  back: "Back",
+  next: "Save and continue",
+  skip: "Skip the wizard, I will use Settings",
+  saved: "Saved.",
+  blog: {
+    title: "Your blog",
+    intro: "Tell the agent what to write about. It finds topics on these subjects by itself.",
+    language: "Language of the articles",
+    subjects: "Subjects",
+    subjectsHint:
+      'One per line, as you would describe them to a friend: "analog photography", "home recording".',
+    subjectsMissing: "Write at least one subject.",
+    audience: "Who reads it",
+    tone: "Tone",
+    excluded: "Never write about (optional)",
+    excludedHint: "One per line."
+  },
+  ai: {
+    title: "Artificial intelligence",
+    intro:
+      "The agent writes with an AI service that you choose and pay directly. Your key is stored encrypted and never shown again.",
+    provider: "Service",
+    openrouter: "OpenRouter (recommended): one key, hundreds of models, pay per use.",
+    openrouterKey: "OpenRouter key",
+    openrouterHint: "Create one at openrouter.ai/keys, add a few dollars of credit, paste it here.",
+    openai: "Another OpenAI-compatible service (OpenAI, Azure, Groq, LM Studio...).",
+    openaiUrl: "Address of the API (up to the version, e.g. https://api.openai.com/v1)",
+    openaiKey: "Key (leave empty for a local server)",
+    openaiModel: "Model name",
+    ollama: "Ollama on your own computer (free, slower, needs a capable machine).",
+    ollamaUrl: "Ollama address (from inside the container, e.g. http://192.168.1.10:11434)",
+    ollamaModel: "Model name (e.g. llama3.1)",
+    keyKept: "A key is already stored; leave empty to keep it.",
+    quality: "Quality",
+    perArticle: (usd: string) => `about ${usd} per article`,
+    perMonth: (usd: string) => `≈ ${usd} a month at your rhythm`,
+    noPrices: "Prices could not be read right now; the estimate appears later.",
+    test: "Test the connection",
+    testOk: (detail: string) => `It works: ${detail}`,
+    testFailed: (detail: string) => `It does not work yet: ${detail}`
+  },
+  publish: {
+    title: "Where to publish",
+    intro: "Where finished articles go.",
+    wordpress: "WordPress",
+    wordpressUrl: "Address of your blog (e.g. https://myblog.com)",
+    wordpressUser: "Your WordPress username",
+    wordpressPassword: "Application password",
+    wordpressGuide: [
+      "In WordPress, open Users → Profile.",
+      'Scroll to "Application Passwords", type "OpenBlogAgent" and press "Add New Application Password".',
+      "Copy the password it shows (spaces included) and paste it here."
+    ],
+    ghost: "Ghost",
+    ghostUrl: "Address of your blog (e.g. https://myblog.com)",
+    ghostKey: "Admin API key",
+    ghostGuide: [
+      "In Ghost Admin, open Settings → Integrations → Add custom integration.",
+      'Name it "OpenBlogAgent" and copy the "Admin API key".'
+    ],
+    files: "Only files (Markdown), for static sites or to copy by hand.",
+    filesHint: "Articles are saved in the data volume, folder articles/.",
+    test: "Test the connection"
+  },
+  rhythm: {
+    title: "Rhythm and budget",
+    intro: "How often to publish, and the most the AI may cost in a month.",
+    perWeek: "Articles per week",
+    days: "On these days",
+    time: "From this time",
+    timezone: (zone: string) => `Times are in your time zone: ${zone}.`,
+    cap: "Monthly budget for the AI service, in US dollars",
+    capHint: (estimate: string | null) =>
+      estimate
+        ? `Your rhythm with the chosen quality costs about ${estimate} a month. When the budget is used up, the agent waits for the next month.`
+        : "When the budget is used up, the agent waits for the next month.",
+    policy: "When an article is ready",
+    auto: "Publish it automatically (it passed every check)",
+    drafts: "Keep it as a draft for me to approve"
+  },
+  start: {
+    title: "Try it and start",
+    intro:
+      "Write one test article now, with your settings, to see the result. It is not published and not kept.",
+    topic: "Topic of the test article",
+    write: "Write a test article",
+    writing: "Writing… this takes a minute or two.",
+    cost: (actual: string, estimate: string | null) =>
+      estimate ? `It cost ${actual} (estimate: ${estimate}).` : `It cost ${actual}.`,
+    passed: "It passed every check: this is what your readers would get.",
+    parked: "It did not pass every check: the agent would revise it or skip the topic.",
+    failed: (message: string) => `The test failed: ${message}`,
+    launch: "Start the autopilot",
+    launchHint:
+      "The agent will now look for topics and publish on the days you chose. You can pause it at any time from the home page."
+  }
+} as const;
+
+export const HOME = {
+  title: "Home",
+  on: "Autopilot is on",
+  off: "Autopilot is paused",
+  pause: "Pause",
+  resume: "Resume",
+  next: (when: string) => `Next article: ${when}`,
+  nextAny: "The next article starts at the next check.",
+  month: (spent: string, cap: string | null) =>
+    cap ? `Spent this month: ${spent} of ${cap}` : `Spent this month: ${spent}`,
+  waiting: (detail: string) => `Waiting: ${detail}`,
+  problems: "Needs your attention",
+  allGood: "Nothing needs your attention.",
+  recent: "Latest articles",
+  none: "No articles yet.",
+  wizard: "Open the setup wizard"
+} as const;

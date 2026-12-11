@@ -36,7 +36,7 @@ docker run -d --name openblog --restart unless-stopped \
   -p 127.0.0.1:3000:3000 -v openblog-data:/app/data ghcr.io/lapht/openblogagent
 ```
 
-Open <http://127.0.0.1:3000/>, enter the setup code printed in the container log (`docker logs openblog`) and choose a password, then configure a provider in **Settings** and start a **New run**. The image runs the server, the dashboard and the scheduler, and ships the embeddings model it needs. The CLI is in the same image (`docker exec openblog node apps/cli/dist/index.js list`). From source: `npm ci && npm run build`, then `npm start -- generate "Why caching matters" --dry-run`.
+Open <http://127.0.0.1:3000/>, enter the setup code printed in the container log (`docker logs openblog`), choose a password, and follow the five-step setup wizard: your subjects, the AI service, where to publish, the rhythm and the budget, then a test article and **Start the autopilot**. The image runs the server, the dashboard and the scheduler, and ships the embeddings model it needs. The CLI is in the same image (`docker exec openblog node apps/cli/dist/index.js list`). From source: `npm ci && npm run build`, then `npm start -- generate "Why caching matters" --dry-run`.
 
 Full walkthrough: [Getting started](docs/getting-started.md).
 

@@ -43,9 +43,22 @@ import { createSchedulerService, type SchedulerService } from "./scheduler";
 import { createSettingsService, openSecrets, type SettingsService } from "./settings";
 import { createEmbeddingProvider, createSemanticIndex, type SemanticIndex } from "./semantic";
 import { createAccessService, type AccessService } from "./access";
+import { createDryRunPublisher, trialWorkspace, type TrialResult } from "./trial";
 import { loadStaticTaxonomy } from "./taxonomy";
 
 export { loadStaticTaxonomy, type StaticTaxonomy } from "./taxonomy";
+export { createDryRunPublisher, type TrialResult } from "./trial";
+export {
+  articlesPerMonth,
+  estimateArticleCost,
+  fetchOpenRouterPrices,
+  PRESETS,
+  resolvePresets,
+  type ModelPrice,
+  type PresetEstimate,
+  type PresetId,
+  type PresetModels
+} from "./presets";
 export {
   AccessError,
   createAccessService,
@@ -180,6 +193,11 @@ export interface Application {
   settings?: SettingsService;
   /** Dashboard access (setup code, password, sessions, learned hosts); absent without the SQLite store. */
   access?: AccessService;
+  /**
+   * Writes one article with the active settings on a throwaway copy of the database and a
+   * publisher that publishes nothing (the wizard's last step, ADR-057). Leaves no trace.
+   */
+  trialArticle(input: { topic: string }): Promise<TrialResult>;
   /**
    * Picks up a new active settings version for `research`, `scheduler` and `info` (new runs do it
    * by themselves). Cheap when nothing changed; the server calls it before each request.
@@ -369,6 +387,7 @@ async function buildRuntime(
     allowDuplicates: config.OPENBLOG_ALLOW_DUPLICATES,
     semantic,
     contentLanguage: config.OPENBLOG_CONTENT_LANGUAGE,
+    briefDefaults: { audience: config.OPENBLOG_AUDIENCE, tone: config.OPENBLOG_TONE },
     publicationPolicy: config.OPENBLOG_PUBLICATION_POLICY,
     review: {
       enabled: config.OPENBLOG_REVIEW_ENABLED,
@@ -540,10 +559,71 @@ export async function createApplication(
     ? createAccessService({ store: memoryStore.serverState, clock: overrides.clock })
     : undefined;
 
+  async function trialArticle({ topic }: { topic: string }): Promise<TrialResult> {
+    if (!memoryStore) throw new Error("A trial article needs the SQLite store");
+    const started = Date.now();
+    const workspace = trialWorkspace();
+    try {
+      await memoryStore.backup(workspace.dbPath);
+      const paths = {
+        OPENBLOG_MEMORY_DB_PATH: workspace.dbPath,
+        OPENBLOG_OUTPUT_DIR: `${workspace.dir}/articles`
+      };
+      const publisherId = current.config.OPENBLOG_DEFAULT_PUBLISHER ?? "markdown";
+      const trial = await createApplication(
+        { ...config, ...paths },
+        {
+          ...overrides,
+          logger,
+          environment: overrides.environment && { ...overrides.environment, ...paths },
+          publishers: [createDryRunPublisher(publisherId)]
+        }
+      );
+      try {
+        const result = await trial.workflow.run({ topic, force: true }).catch((error: unknown) => ({
+          status: "failed" as const,
+          workflowId: undefined,
+          error
+        }));
+        const article = result.workflowId ? await trial.getRunArticle(result.workflowId) : null;
+        const run = result.workflowId ? await trial.getRun(result.workflowId) : null;
+        const failure =
+          "error" in result
+            ? {
+                code: (result.error as { code?: string }).code ?? "failed",
+                message: result.error instanceof Error ? result.error.message : String(result.error)
+              }
+            : "failure" in result && result.failure && result.status !== "needs_review"
+              ? { code: result.failure.code, message: result.failure.message }
+              : undefined;
+        const seo = article?.article?.seo ?? {};
+        return {
+          status: result.status,
+          topic,
+          title: article?.article?.title ?? null,
+          markdown: article?.article?.markdown ?? null,
+          metaDescription: typeof seo.metaDescription === "string" ? seo.metaDescription : null,
+          category: article?.article?.category ?? null,
+          tags: article?.article?.tags ?? [],
+          violations: article?.quality?.violations ?? [],
+          totalTokens: run?.totalTokens ?? 0,
+          costUsd: run?.costUsd ?? 0,
+          durationMs: Date.now() - started,
+          ...(failure ? { error: failure } : {})
+        };
+      } finally {
+        await trial.dispose();
+      }
+    } finally {
+      workspace.cleanup();
+    }
+  }
+
   return {
     workflow,
     settings,
     access,
+    trialArticle,
     async refresh(): Promise<void> {
       await refresh();
     },

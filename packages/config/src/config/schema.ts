@@ -3,6 +3,17 @@ import path from "node:path";
 import { languageCodeSchema, NOTIFY_EVENTS } from "@openblog/types";
 import { z } from "zod";
 
+export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+
+function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Text generation providers `OPENBLOG_PROVIDERS` can list. */
 export const PROVIDER_IDS = ["openrouter", "openai-compatible", "ollama"] as const;
 
@@ -241,6 +252,43 @@ export const envSchema = z.object({
   ),
   /** Minutes after which the lock of a `schedule run-once` whose process died counts as stale. */
   OPENBLOG_SCHEDULE_LOCK_TTL_MINUTES: z.coerce.number().int().positive().default(120),
+  /** Articles the scheduler starts per week at most (rolling 7 days). Unset: no weekly limit. */
+  OPENBLOG_POSTS_PER_WEEK: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.coerce.number().int().min(1).max(21).optional()
+  ),
+  /** Days the scheduler starts an article on, e.g. `mon,wed,fri`; one article per day. Unset: any day. */
+  OPENBLOG_PUBLISH_DAYS: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .transform((value) =>
+        value
+          .split(",")
+          .map((day) => day.trim().toLowerCase())
+          .filter(Boolean)
+      )
+      .pipe(z.array(z.enum(WEEKDAYS)).min(1, "list at least one day"))
+      .optional()
+  ),
+  /** Time of day (`HH:MM`, in OPENBLOG_TIMEZONE) from which a publishing day's article is started. */
+  OPENBLOG_PUBLISH_TIME: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "must look like 09:00 (HH:MM)")
+      .optional()
+  ),
+  /** IANA time zone of the schedule (e.g. `Europe/Rome`); the wizard takes the browser's. Unset: the server's. */
+  OPENBLOG_TIMEZONE: optionalString().refine(
+    (value) => value === undefined || isTimeZone(value),
+    "must be an IANA time zone such as Europe/Rome"
+  ),
+  /** The scheduler starts nothing once the steps of this calendar month cost this many USD. Unset: no limit. */
+  OPENBLOG_MAX_COST_PER_MONTH: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.coerce.number().min(0).optional()
+  ),
   /** The server runs `schedule run-once` by itself every interval (ADR-055). Off until set up. */
   OPENBLOG_SCHEDULER_ENABLED: envBoolean(false),
   /** Minutes between two calls of the server's scheduler. */
@@ -283,6 +331,18 @@ export const envSchema = z.object({
 
   /** Related published articles the writer may link to (0: off). Only articles with a public address on the same target are offered. */
   OPENBLOG_INTERNAL_LINKS_MAX: z.coerce.number().int().min(0).max(10).default(0),
+
+  /**
+   * What the blog is about, one subject per line or comma (set by the setup wizard). The agent
+   * builds its editorial profile and finds topics from them (ADR-057).
+   */
+  OPENBLOG_SUBJECTS: optionalString().pipe(z.string().max(2000).optional()),
+  /** Subjects the blog never writes about, same format. */
+  OPENBLOG_EXCLUDED_SUBJECTS: optionalString().pipe(z.string().max(2000).optional()),
+  /** Default audience of every article (a brief's `audience` overrides it). */
+  OPENBLOG_AUDIENCE: optionalString().pipe(z.string().max(200).optional()),
+  /** Default tone of every article (a brief's `tone` overrides it). */
+  OPENBLOG_TONE: optionalString().pipe(z.string().max(200).optional()),
 
   /** Language of the generated articles (e.g. `en`, `it`); a brief's `language` overrides it. */
   OPENBLOG_CONTENT_LANGUAGE: z.preprocess(

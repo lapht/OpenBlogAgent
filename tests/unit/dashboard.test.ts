@@ -427,7 +427,10 @@ describe("dashboard state", () => {
   });
 
   it("parses hash routes", () => {
-    expect(parseRoute("")).toEqual({ name: "runs" });
+    expect(parseRoute("")).toEqual({ name: "home" });
+    expect(parseRoute("#/")).toEqual({ name: "home" });
+    expect(parseRoute("#/setup")).toEqual({ name: "setup" });
+    expect(parseRoute("#/setup/ai")).toEqual({ name: "setup", step: "ai" });
     expect(parseRoute("#/runs")).toEqual({ name: "runs" });
     expect(parseRoute("#/runs/new")).toEqual({ name: "new-run" });
     expect(parseRoute("#/topics")).toEqual({ name: "topics" });

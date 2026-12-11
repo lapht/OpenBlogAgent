@@ -3,23 +3,9 @@ import os from "node:os";
 import path from "node:path";
 
 import type { EnvSchema } from "@openblog/config";
-import type { IPublisher, PublishResult } from "@openblog/publishers";
 
-/** A publisher that accepts everything and writes nothing. */
-export function createDryRunPublisher(id: string): IPublisher {
-  return {
-    id,
-    name: "Dry run",
-    validate: async () => ({ valid: true, issues: [] }),
-    supports: () => true,
-    publish: async (): Promise<PublishResult> => ({
-      success: true,
-      publisherId: id,
-      publisherName: "Dry run",
-      metadata: { dryRun: true }
-    })
-  };
-}
+/** The stand-in publisher of `--dry-run`, shared with the wizard's trial article. */
+export { createDryRunPublisher } from "@openblog/app";
 
 export interface DryRunWorkspace {
   /** Database path for the run: a throwaway copy of the real one. */
