@@ -270,9 +270,18 @@ Migrations run automatically when a command opens the database; keep a backup be
 
 ## Docker
 
-The image `ghcr.io/lapht/openblogagent` (`linux/amd64` and `linux/arm64`) runs the CLI by default and the HTTP server with the `server` argument (ADR-046). It runs as an unprivileged user; data and output live in the `openblog-data` and `openblog-output` volumes and survive container recreation. The container cannot reach an Ollama on the host at `127.0.0.1`: Compose sets `OLLAMA_BASE_URL` to `host.docker.internal`.
+The image `ghcr.io/lapht/openblogagent` (`linux/amd64` and `linux/arm64`, Node 22) is the whole installation (ADR-055): by default it starts the server, with the dashboard, the HTTP API and the built-in scheduler; any other command goes to the CLI (`docker run … list`). It ships the local embeddings model, so semantic duplicate checks need no service and work offline. It runs as an unprivileged user and keeps everything in one volume at `/app/data` (database, `secret.key`, `api-key`, Markdown articles in `/app/data/articles`), which survives container recreation. The container cannot reach an Ollama on the host at `127.0.0.1`: use the host's address (Compose sets `OLLAMA_BASE_URL` to `host.docker.internal`).
 
-### Install from the image
+### Install with one command
+
+```bash
+docker run -d --name openblog --restart unless-stopped \
+  -p 127.0.0.1:3000:3000 -v openblog-data:/app/data ghcr.io/lapht/openblogagent
+```
+
+Open <http://127.0.0.1:3000/>. The image has a health check (`docker ps` shows `healthy`). Memory: about 150 MB at rest and up to about 500 MB while the local embeddings model is loaded (released after five idle minutes).
+
+### Install with Compose
 
 ```bash
 git clone https://github.com/lapht/OpenBlogAgent.git && cd OpenBlogAgent   # for docker/docker-compose.yml
@@ -290,7 +299,7 @@ Compose variables (shell or `.env`, not read by the application):
 | `OPENBLOG_PUBLISH_ADDRESS` | `127.0.0.1`                          | Host address the server port is published on; `0.0.0.0` exposes it to the network              |
 | `OPENBLOG_PUBLISH_PORT`    | `3000`                               | Host port of the server                                                                        |
 
-Without Compose: `docker run --rm -v openblog-data:/app/data ghcr.io/lapht/openblogagent:0.3.0 list`, or `docker run -d -p 127.0.0.1:3000:3000 -v openblog-data:/app/data ghcr.io/lapht/openblogagent:0.3.0 server`. `docker run … --version` prints the version.
+The Compose file keeps the Markdown articles in their own `openblog-output` volume (`OPENBLOG_OUTPUT_DIR=/app/output/articles`), as it always did. Its `scheduler` service is optional now that the server schedules by itself; the lock keeps both from running twice. CLI commands without Compose: `docker run --rm -v openblog-data:/app/data ghcr.io/lapht/openblogagent list`; `docker run … --version` prints the version.
 
 To build from source instead: `OPENBLOG_IMAGE=openblogagent:local docker compose -f docker/docker-compose.yml build`, then keep `OPENBLOG_IMAGE=openblogagent:local` for the other commands.
 
@@ -298,7 +307,9 @@ To build from source instead: `OPENBLOG_IMAGE=openblogagent:local docker compose
 
 1. Read the release notes (GitHub Releases, or `CHANGELOG.md`) for anything marked as a breaking change.
 2. Back up the data volume (below).
-3. `docker compose -f docker/docker-compose.yml pull`, then `docker compose -f docker/docker-compose.yml --profile server up -d` (and the `scheduler` profile if you use it).
+3. With `docker run`: `docker pull ghcr.io/lapht/openblogagent`, then `docker rm -f openblog` and the same `docker run` as at install (the volume is kept). With Compose: `docker compose -f docker/docker-compose.yml pull`, then `docker compose -f docker/docker-compose.yml --profile server up -d` (and the `scheduler` profile if you use it).
+
+From 0.3.0 with `docker run` and the old command: the image now starts the server without arguments, and new installs keep articles in `/app/data/articles`; an existing `/app/output` volume keeps working if you set `OPENBLOG_OUTPUT_DIR=/app/output/articles`.
 
 The volumes are kept, and migrations run when the new version opens the database. CI checks that a server recreated on a new image keeps its database. To go back, pin the previous version in `OPENBLOG_IMAGE` and restore the backup taken before the upgrade: a migrated database is not guaranteed to work with an older version.
 

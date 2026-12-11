@@ -4,7 +4,10 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    env: { OPENBLOG_LOG_LEVEL: "fatal" },
+    env: {
+      OPENBLOG_LOG_LEVEL: "fatal",
+      OPENBLOG_EMBEDDINGS_MODEL_DIR: "/nonexistent/openblog-test-model"
+    },
     include: ["tests/browser/**/*.browser.ts"],
     testTimeout: 90_000
   }

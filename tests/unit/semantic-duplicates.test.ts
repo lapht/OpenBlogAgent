@@ -392,12 +392,29 @@ describe("embeddings in the application", () => {
     return { app, embeddings };
   };
 
-  it("is off by default: no index, no embedding call", async () => {
-    const { app, embeddings } = await open({});
+  it("is off with OPENBLOG_EMBEDDINGS_PROVIDER=none: no index, no embedding call", async () => {
+    const { app, embeddings } = await open({ OPENBLOG_EMBEDDINGS_PROVIDER: "none" });
     expect(app.semantic).toBeUndefined();
     // Whatever the outcome (the default quality gate is strict), no vector is asked for.
     await app.workflow.run({ topic: "Deploying apps on Kubernetes" }).catch(() => undefined);
     expect(embeddings.calls).toEqual([]);
+    await app.dispose();
+  });
+
+  it("defaults to the local model, and runs without semantic checks when it is missing", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "openblog-semantic-local-"));
+    dirs.push(dir);
+    const app = await createApplication(
+      loadEnv({
+        OPENBLOG_OUTPUT_DIR: path.join(dir, "out"),
+        OPENBLOG_MEMORY_DB_PATH: path.join(dir, "memory.db"),
+        OPENBLOG_LOG_LEVEL: "fatal",
+        OPENBLOG_EMBEDDINGS_MODEL_DIR: path.join(dir, "no-model")
+      }),
+      { llm: scriptedProvider("x") }
+    );
+    expect(app.config.OPENBLOG_EMBEDDINGS_PROVIDER).toBe("local");
+    expect(app.semantic).toBeUndefined();
     await app.dispose();
   });
 

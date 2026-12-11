@@ -1,0 +1,11 @@
+OpenBlogAgent
+Copyright (c) 2026 OpenBlogAgent. Licensed under the MIT License (see LICENSE).
+
+The Docker image includes third-party components:
+
+- paraphrase-multilingual-MiniLM-L12-v2 sentence-embedding model by sentence-transformers
+  (https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2),
+  ONNX export by Xenova (https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2),
+  licensed under the Apache License 2.0.
+- ONNX Runtime (https://github.com/microsoft/onnxruntime), licensed under the MIT License.
+- Node.js and the npm packages listed in package-lock.json, under their own licenses.

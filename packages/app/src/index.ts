@@ -173,6 +173,8 @@ export interface Application {
    * by themselves). Cheap when nothing changed; the server calls it before each request.
    */
   refresh(): Promise<void>;
+  /** The effective configuration of the active settings version (environment, stored, defaults). */
+  readonly config: EnvSchema;
   /** What was wired, for diagnostics. */
   info: {
     publisherIds: string[];
@@ -184,6 +186,7 @@ export interface Application {
 /** Everything built from one settings snapshot: a run keeps the one it started with (ADR-048). */
 interface Runtime {
   version: number | null;
+  config: EnvSchema;
   workflow: ArticleGenerationWorkflow;
   connections: ConnectionTester;
   research?: ResearchService;
@@ -304,7 +307,7 @@ async function buildRuntime(
 
   const embeddings =
     memoryStore && config.OPENBLOG_EMBEDDINGS_PROVIDER !== "none"
-      ? (overrides.embeddings ?? createEmbeddingProvider(config))
+      ? (overrides.embeddings ?? createEmbeddingProvider(config, logger))
       : undefined;
   const semantic =
     embeddings && memoryStore
@@ -400,6 +403,7 @@ async function buildRuntime(
 
   return {
     version,
+    config,
     workflow,
     connections: createConnectionTester({
       config,
@@ -552,6 +556,9 @@ export async function createApplication(
     },
     get info() {
       return current.info;
+    },
+    get config() {
+      return current.config;
     },
     async dispose(): Promise<void> {
       await memoryStore?.disconnect();

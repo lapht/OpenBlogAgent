@@ -6,12 +6,16 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- Self-contained image (ADR-055): `docker run -d -p 127.0.0.1:3000:3000 -v openblog-data:/app/data ghcr.io/lapht/openblogagent` is the whole installation. The image starts the server by default (dashboard, API and a built-in scheduler, `OPENBLOG_SCHEDULER_ENABLED` and `OPENBLOG_SCHEDULE_INTERVAL_MINUTES`, picked up without a restart), keeps everything in one volume, has a health check, and ships a multilingual embeddings model run locally on the CPU (`OPENBLOG_EMBEDDINGS_PROVIDER=local`, the new default; `OPENBLOG_EMBEDDINGS_MODEL_DIR`), so semantic duplicate checks work offline and without a key. `npm run models:fetch` downloads the pinned model for source checkouts.
+
 - Project site at https://lapht.github.io/OpenBlogAgent/ (`site/`, plain HTML and CSS, light and dark, readable on a phone), published by `.github/workflows/pages.yml` (actions pinned to SHAs, rebuilt on release with the latest version).
 - Documentation by reader journey with an index (`docs/README.md`): new Getting started, Concepts, Security and Extending pages; SVG diagrams (architecture, workflow, settings precedence) and dashboard screenshots in `docs/img/`, regenerated from a demo database by `npm run docs:screenshots`; an ADR index; a `README.md` in every workspace.
 - `examples/`: a brief, a research sources file, a settings file for `config import` and a Compose override, all validated by tests.
 
 ### Changed
 
+- The image and CI move to Node 22 (CI also on Node 24); Node 20 reached end of life in April 2026. The image's default command is now `server` (CLI commands still work as arguments) and new installs keep Markdown articles in `/app/data/articles`; the Compose file keeps its `openblog-output` volume.
+- `OPENBLOG_EMBEDDINGS_PROVIDER` defaults to `local` instead of `none`.
 - `README.md` rewritten as a short entry point (badges, pitch, screenshot, features, quick start); details moved to `docs/`. `plan/` moved to `docs/roadmap.md` and `docs/internal/plan/`, `docs/ai-context/` to `docs/internal/`, `docs/plugins.md` replaced by `docs/extending.md`, `docs/contributing.md` merged into `docs/development.md`, `CLAUDE.md` points to the docs instead of repeating them.
 - `npm run check:docs` also checks the links of package READMEs, `examples/README.md` and the site, that every workspace has a README, and the ADR index (`--fix` rewrites it).
 

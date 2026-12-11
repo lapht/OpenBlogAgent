@@ -196,7 +196,7 @@ Without a webhook nothing is sent. See Notifications in `docs/operations.md` and
 
 ## Scheduler
 
-Used by `openblog schedule run-once` (see Scheduling in `docs/operations.md`, ADR-042).
+Used by `openblog schedule run-once` (see Scheduling in `docs/operations.md`, ADR-042). The server runs the same call by itself every `OPENBLOG_SCHEDULE_INTERVAL_MINUTES` once `OPENBLOG_SCHEDULER_ENABLED` is on (ADR-055): no cron and no second container. It reads the active settings at every tick, so turning it on from the dashboard (or the setup wizard) takes effect without a restart; until then the log says `Scheduler waiting`. The lock keeps it from overlapping a `run-once` started elsewhere.
 
 | Variable                             | Default | Purpose                                                                                                     |
 | ------------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------- |
@@ -204,6 +204,8 @@ Used by `openblog schedule run-once` (see Scheduling in `docs/operations.md`, AD
 | `OPENBLOG_SCHEDULE_MAX_COST_PER_DAY` | none    | No run is started when the steps finished in the last 24 hours cost this many USD, from the stored usage    |
 | `OPENBLOG_SCHEDULE_ALLOWED_WINDOW`   | none    | Local time window `HH:MM-HH:MM` (it may cross midnight, e.g. `22:00-06:00`) in which a run may be started   |
 | `OPENBLOG_SCHEDULE_LOCK_TTL_MINUTES` | `120`   | After this long the lock of a `run-once` whose process died is taken over; keep it above the longest run    |
+| `OPENBLOG_SCHEDULER_ENABLED`         | `false` | The server runs `schedule run-once` (with collection when sources are configured) by itself every interval  |
+| `OPENBLOG_SCHEDULE_INTERVAL_MINUTES` | `60`    | Minutes between two scheduler calls of the server (at least 5)                                              |
 
 ## Internal links
 
@@ -246,13 +248,14 @@ The files are checked when the application is created (every CLI command and the
 
 ## Duplicates
 
-| Variable                                | Default | Purpose                                                                                                             |
-| --------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
-| `OPENBLOG_ALLOW_DUPLICATES`             | `false` | Generate even if the topic, slug or title was already published (same as `--force` on every run)                    |
-| `OPENBLOG_EMBEDDINGS_PROVIDER`          | `none`  | Embeddings provider for semantic duplicate detection: `none` (off, no extra calls), `ollama` or `openai-compatible` |
-| `OPENBLOG_DUPLICATE_SEMANTIC_THRESHOLD` | `0.9`   | Cosine similarity (0 to 1) from which a stored article makes a new topic or article a semantic duplicate            |
+| Variable                                | Default                                   | Purpose                                                                                                                                |
+| --------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENBLOG_ALLOW_DUPLICATES`             | `false`                                   | Generate even if the topic, slug or title was already published (same as `--force` on every run)                                       |
+| `OPENBLOG_EMBEDDINGS_PROVIDER`          | `local`                                   | Embeddings provider for semantic duplicates: `local` (shipped in the image, no key, ADR-055), `ollama`, `openai-compatible`, or `none` |
+| `OPENBLOG_EMBEDDINGS_MODEL_DIR`         | image: `/app/models/…`; source: `models/` | Directory of the local model (bootstrap); from source, `npm run models:fetch` downloads it                                             |
+| `OPENBLOG_DUPLICATE_SEMANTIC_THRESHOLD` | `0.9`                                     | Cosine similarity (0 to 1) from which a stored article makes a new topic or article a semantic duplicate                               |
 
-Exact duplicates are always checked: the normalized topic of a published run, then the slug and title of stored articles and the publisher's own posts. Semantic detection is off by default (ADR-054). With `OPENBLOG_EMBEDDINGS_PROVIDER` set, the title and meta description of every stored article (published, awaiting approval or parked) are embedded and kept in SQLite (`embeddings`, vector as a BLOB with the model id and dimension), and similarity is computed in code (cosine), without a vector database:
+Exact duplicates are always checked: the normalized topic of a published run, then the slug and title of stored articles and the publisher's own posts. Semantic detection uses the **local** embeddings model by default (ADR-055): a multilingual sentence model (`paraphrase-multilingual-MiniLM-L12-v2`, Apache-2.0, quantized ONNX) shipped in the Docker image and run on the CPU in the process, so it needs no key, no service and no network, and compares texts across languages. It loads on the first comparison (about a second and ~350 MB of memory) and is released after five idle minutes. From a source checkout run `npm run models:fetch` once; without the model files the local provider is skipped with a warning and only exact checks run. `ollama` and `openai-compatible` use a remote model instead; `none` turns semantic checks off (no extra work at all). With a provider, the title and meta description of every stored article (published, awaiting approval or parked) are embedded and kept in SQLite (`embeddings`, vector as a BLOB with the model id and dimension), and similarity is computed in code (cosine), without a vector database:
 
 - **Topic**: before any generation, the new topic is compared with the stored articles. At or above the threshold the run stops as `duplicate` with `duplicate_semantic`, the article it matched and the score, before any text-generation call. If the embeddings provider is unavailable at this point, the run goes on (with a warning) and the check after SEO decides.
 - **Article**: the `duplicate_check` step compares the new title and meta description too; a provider failure there fails the step, like any other duplicate lookup (resume retries it).

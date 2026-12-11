@@ -13,6 +13,8 @@ x-openblog: &openblog
   environment:
     # Ollama runs on the host, not inside the container.
     OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    # Articles stay in their own volume here (the image alone keeps them in /app/data/articles).
+    OPENBLOG_OUTPUT_DIR: /app/output/articles
   extra_hosts:
     - "host.docker.internal:host-gateway"
   volumes:
@@ -24,10 +26,12 @@ services:
   # `up` just prints the CLI's help and exits, so the restart policy is "no" on purpose.
   openblog:
     <<: *openblog
+    command: ["--help"]
     restart: "no"
 
-  # The HTTP API (and the dashboard, when it lands). Published on 127.0.0.1 only: reachable from
-  # this machine, not from the network. Change OPENBLOG_PUBLISH_ADDRESS only on purpose.
+  # The server: dashboard, setup wizard, HTTP API and the built-in scheduler (ADR-055). Published on
+  # 127.0.0.1 only: reachable from this machine, not from the network. Change OPENBLOG_PUBLISH_ADDRESS
+  # only on purpose.
   # Start it with `docker compose -f docker/docker-compose.yml --profile server up -d server`.
   server:
     <<: *openblog
@@ -47,8 +51,9 @@ services:
       retries: 3
     restart: unless-stopped
 
-  # The automatic pipeline: every OPENBLOG_SCHEDULE_INTERVAL_SECONDS (default 3600) it reads the research
-  # sources and starts a run from the best accepted topic, within the OPENBLOG_SCHEDULE_* limits.
+  # Optional since the server runs the scheduler itself (OPENBLOG_SCHEDULER_ENABLED); kept for CLI-only
+  # installs. Every OPENBLOG_SCHEDULE_INTERVAL_SECONDS (default 3600) it reads the research sources
+  # and starts a run from the best accepted topic, within the OPENBLOG_SCHEDULE_* limits.
   # Start it with `docker compose -f docker/docker-compose.yml --profile scheduler up -d scheduler`.
   # The lock in the shared database keeps two calls from starting two runs; exit codes 10-12 are normal.
   scheduler:

@@ -147,3 +147,6 @@ graphify-out/
 data/
 *.db
 *.db-*
+
+# Local embeddings model, downloaded by `npm run models:fetch` (ADR-055)
+models/

@@ -22,8 +22,8 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        # 22 matches the audit environment, 20 matches docker/Dockerfile
-        node-version: [20, 22]
+        # 22 matches docker/Dockerfile (Node 20 reached end of life in April 2026); 24 is the next LTS.
+        node-version: [22, 24]
     steps:
       - uses: actions/checkout@v4
 
@@ -33,6 +33,12 @@ jobs:
           cache: npm
 
       - run: npm ci
+      # The local embeddings model (ADR-055) for its tests; pinned and hash-checked, so cacheable.
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: models-${{ hashFiles('scripts/fetch-models.mjs') }}
+      - run: npm run models:fetch
       - name: All workspaces share one version
         run: node scripts/version.mjs check
       - run: npm run build
@@ -72,6 +78,23 @@ jobs:
       - name: CLI entry point starts
         run: |
           docker run --rm openblogagent:ci --help | grep -q "Usage"
+
+      - name: Local embeddings work offline inside the image (ADR-055)
+        run: |
+          docker run --rm --network none --entrypoint node openblogagent:ci scripts/check-embeddings.mjs 2>&1 | tee embeddings.log
+          # ONNX Runtime telemetry is off: it would complain here about its upload otherwise.
+          if grep -qi telemetry embeddings.log; then echo "ONNX Runtime telemetry is on"; exit 1; fi
+
+      - name: A bare docker run serves the dashboard and waits for setup (ADR-055)
+        run: |
+          set -eu
+          docker run -d --name openblog-bare -p 127.0.0.1:3100:3000 -v openblog-bare:/app/data openblogagent:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3100/health > /dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3100/ | grep -q '/assets/main.js'
+          docker logs openblog-bare 2>&1 | grep -q 'Scheduler waiting'
+          docker logs openblog-bare 2>&1 | grep -q '"embeddings":"local:paraphrase-multilingual-MiniLM-L12-v2"'
+          docker exec openblog-bare test -d /app/data/articles
+          docker rm -f openblog-bare && docker volume rm openblog-bare
 
       - name: CLI reports the package version
         run: test "$(docker run --rm openblogagent:ci --version)" = "$(node -p 'require("./package.json").version')"

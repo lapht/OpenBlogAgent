@@ -4,14 +4,13 @@ From nothing to a first draft, with Docker (the published image) or from source.
 
 Nothing goes live on its own: by default every article ends as a **draft** waiting for your approval ([Concepts](concepts.md#publication-policy)).
 
-## With Docker Compose (recommended)
+## With Docker (recommended)
 
-You need Docker with Compose. The image is `ghcr.io/lapht/openblogagent` (`linux/amd64` and `linux/arm64`).
+You need Docker; nothing else is installed. The image is `ghcr.io/lapht/openblogagent` (`linux/amd64` and `linux/arm64`): it runs the server, the dashboard and the scheduler, and ships the embeddings model it needs.
 
 ```bash
-git clone https://github.com/lapht/OpenBlogAgent.git && cd OpenBlogAgent   # for docker/docker-compose.yml
-cp .env.example .env
-docker compose -f docker/docker-compose.yml --profile server up -d server
+docker run -d --name openblog --restart unless-stopped \
+  -p 127.0.0.1:3000:3000 -v openblog-data:/app/data ghcr.io/lapht/openblogagent
 ```
 
 Open <http://127.0.0.1:3000/>. On the first start the server generates an API key and the dashboard shows it once: keep it in a password manager (it is also in the `api-key` file of the data volume, and `openblog api-key rotate` replaces it).
@@ -20,20 +19,20 @@ Then configure everything from **Settings** ([Configuration](configuration.md#fr
 
 ![The run page with the article preview](img/dashboard-run.png)
 
-If you prefer files to the dashboard, put the same settings in `.env` (for example `OPENROUTER_API_KEY=...`) before starting: an environment variable wins over a stored setting and locks it ([precedence](configuration.md#bootstrap-runtime-and-stored-settings)).
+If you prefer variables to the dashboard, pass them with `-e` (or `--env-file .env`) to `docker run`: an environment variable wins over a stored setting and locks it ([precedence](configuration.md#bootstrap-runtime-and-stored-settings)). To let it work on its own, turn on **Scheduler enabled** in Settings (`OPENBLOG_SCHEDULER_ENABLED`).
 
 The CLI is in the same image:
 
 ```bash
-docker compose -f docker/docker-compose.yml run --rm openblog generate "Why caching matters" --dry-run
-docker compose -f docker/docker-compose.yml run --rm openblog list
+docker exec openblog node apps/cli/dist/index.js generate "Why caching matters" --dry-run
+docker exec openblog node apps/cli/dist/index.js list
 ```
 
-Data (the SQLite database, the secrets key, the API key) and Markdown output live in named volumes: see [Operations](operations.md#docker) for pinning a version, upgrading and backups.
+Everything (the SQLite database, the secrets key, the API key, the Markdown articles) lives in the `openblog-data` volume. Docker Compose works too ([Operations](operations.md#install-with-compose)); see [Operations](operations.md#docker) for pinning a version, upgrading and backups.
 
 ## From source
 
-You need Node 20 or 22 and npm.
+You need Node 22 or 24 and npm.
 
 ```bash
 git clone https://github.com/lapht/OpenBlogAgent.git && cd OpenBlogAgent

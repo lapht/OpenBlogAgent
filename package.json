@@ -31,6 +31,7 @@
     "check:docs": "node scripts/check-docs.mjs",
     "check:version": "node scripts/version.mjs check",
     "docs:screenshots": "node scripts/docs-screenshots.mjs",
+    "models:fetch": "node scripts/fetch-models.mjs",
     "version:set": "node scripts/version.mjs set"
   },
   "lint-staged": {

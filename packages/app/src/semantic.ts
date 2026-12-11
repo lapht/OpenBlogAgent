@@ -5,6 +5,10 @@ import { semanticArticleText, type SemanticIndexPort, type SemanticMatch } from 
 import type { ILogger } from "@openblog/logger";
 import {
   DEFAULT_OLLAMA_EMBEDDING_MODEL,
+  defaultLocalModelDir,
+  LOCAL_EMBEDDING_MODEL,
+  LocalEmbeddingProvider,
+  localModelAvailable,
   OllamaProvider,
   OpenAICompatibleProvider,
   ProviderError,
@@ -186,11 +190,25 @@ const stringOrNull = (value: unknown): string | null =>
  * commands that never embed still work.
  */
 export function createEmbeddingProvider(
-  config: EnvSchema
+  config: EnvSchema,
+  logger?: ILogger
 ): { provider: EmbeddingProvider; model: string } | undefined {
   switch (config.OPENBLOG_EMBEDDINGS_PROVIDER) {
     case "none":
       return undefined;
+    case "local": {
+      // The image ships the model; a source checkout without `npm run models:fetch` runs without
+      // semantic checks rather than failing every run.
+      const modelDir = config.OPENBLOG_EMBEDDINGS_MODEL_DIR ?? defaultLocalModelDir();
+      if (!localModelAvailable(modelDir)) {
+        logger?.warn("Local embeddings model not found: semantic duplicate checks are off", {
+          modelDir,
+          fix: "npm run models:fetch"
+        });
+        return undefined;
+      }
+      return { provider: new LocalEmbeddingProvider({ modelDir }), model: LOCAL_EMBEDDING_MODEL };
+    }
     case "ollama":
       return {
         provider: new OllamaProvider({
