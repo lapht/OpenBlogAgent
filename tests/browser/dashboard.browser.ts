@@ -23,10 +23,13 @@ function signIn(application: {
   access?: {
     setupCode(): { code: string } | undefined;
     claim(input: { code: string; password: string }): { token: string };
+    completeSetup(): void;
   };
 }): string {
   const access = application.access!;
-  return access.claim({ code: access.setupCode()!.code, password: "a long password" }).token;
+  const { token } = access.claim({ code: access.setupCode()!.code, password: "a long password" });
+  access.completeSetup();
+  return token;
 }
 /** Set to a directory to save screenshots of the views (light and dark) for the docs. */
 const SCREENSHOTS = process.env.OPENBLOG_SCREENSHOTS_DIR;
@@ -131,6 +134,9 @@ describe("dashboard in a browser", () => {
     await page.waitForSelector("text=The two passwords differ.");
     await page.fill("input[name=confirm]", "a long password");
     await page.click("button:has-text('Continue')");
+    // A new server opens the setup wizard (ADR-057); this test goes straight to the runs.
+    await page.waitForURL(/#\/setup$/);
+    await page.goto(`${baseUrl}/#/runs`);
     await page.waitForSelector("text=No runs yet.");
     // Nothing secret is kept by the page; the session is an HttpOnly cookie.
     expect(await page.evaluate(() => JSON.stringify(window.localStorage))).not.toContain(

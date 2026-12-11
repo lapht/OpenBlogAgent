@@ -204,7 +204,21 @@ export async function registerTopicRoutes(
                 type: ["object", "null"],
                 properties: { reason: { type: "string" }, detail: { type: "string" } }
               },
-              acceptedWaiting: { type: "integer" }
+              acceptedWaiting: { type: "integer" },
+              month: {
+                type: "object",
+                properties: { costUsd: { type: "number" }, cap: { type: ["number", "null"] } }
+              },
+              rhythm: {
+                type: "object",
+                properties: {
+                  postsPerWeek: { type: ["integer", "null"] },
+                  publishDays: { type: ["array", "null"], items: { type: "string" } },
+                  publishTime: nullableString,
+                  timezone: { type: "string" },
+                  nextSlot: nullableString
+                }
+              }
             }
           },
           503: errorResponse

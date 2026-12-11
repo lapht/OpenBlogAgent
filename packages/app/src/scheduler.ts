@@ -13,7 +13,62 @@ import type { CollectOutcome, ResearchService } from "./research";
 const LOCK_NAME = "schedule-run-once";
 const DAY_MS = 86_400_000;
 
-export type LimitReason = "outside_window" | "max_runs_per_day" | "max_cost_per_day";
+export type LimitReason =
+  | "outside_window"
+  | "not_publishing_day"
+  | "before_publish_time"
+  | "already_ran_today"
+  | "max_posts_per_week"
+  | "max_runs_per_day"
+  | "max_cost_per_day"
+  | "max_cost_per_month";
+
+/** Reasons that are the normal shape of a schedule, not news: no notification. */
+const ROUTINE_LIMITS: readonly LimitReason[] = [
+  "outside_window",
+  "not_publishing_day",
+  "before_publish_time",
+  "already_ran_today",
+  "max_posts_per_week"
+];
+
+/** Weekday, minute of the day and the instants of local midnight and month start in `timeZone`. */
+export function zonedClock(now: Date, timeZone?: string) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      weekday: "short",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric"
+    })
+      .formatToParts(now)
+      .map((part) => [part.type, part.value])
+  ) as Record<string, string>;
+  const local = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(parts.hour),
+    Number(parts.minute),
+    Number(parts.second)
+  );
+  // Offset of the zone at this instant (DST included); good for midnight and month start too,
+  // except on the rare day a DST change happens before midnight.
+  const offset = local - Math.floor(now.getTime() / 1000) * 1000;
+  const midnight = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
+  const monthStart = Date.UTC(Number(parts.year), Number(parts.month) - 1, 1);
+  return {
+    weekday: parts.weekday!.toLowerCase().slice(0, 3),
+    minutes: Number(parts.hour) * 60 + Number(parts.minute),
+    startOfDay: new Date(midnight - offset),
+    startOfMonth: new Date(monthStart - offset)
+  };
+}
 
 interface Common {
   /** Runs found abandoned by a dead process and marked `interrupted`. */
@@ -50,6 +105,16 @@ export interface SchedulerStatus {
   blockedBy: { reason: LimitReason; detail: string } | null;
   /** Accepted candidates waiting to be picked, best first. */
   acceptedWaiting: number;
+  /** Spending of the calendar month (in the schedule's time zone) against its cap. */
+  month: { costUsd: number; cap: number | null };
+  /** The weekly rhythm and the next time an article may be started (null: at the next call). */
+  rhythm: {
+    postsPerWeek: number | null;
+    publishDays: string[] | null;
+    publishTime: string | null;
+    timezone: string;
+    nextSlot: string | null;
+  };
 }
 
 /** The next unit of work of an automatic pipeline, safe to call from cron. */
@@ -88,6 +153,31 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
   const { config, store, research, workflow, memory, logger } = options;
   const clock = options.clock ?? (() => new Date());
 
+  /**
+   * When the next article may be started on the publishing days and time; null without them
+   * (any call may start one). Ignores the other limits, which the dashboard shows apart.
+   */
+  function nextPublishingSlot(now: Date): string | null {
+    const days = config.OPENBLOG_PUBLISH_DAYS;
+    const time = config.OPENBLOG_PUBLISH_TIME;
+    if (!days && !time) return null;
+    const local = zonedClock(now, config.OPENBLOG_TIMEZONE);
+    const [hours, minutes] = (time ?? "00:00").split(":").map(Number) as [number, number];
+    const slotMinutes = hours * 60 + minutes;
+    const order = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+    const today = order.indexOf(local.weekday);
+    const ranToday = store.runsStartedSince(local.startOfDay) > 0;
+    for (let offset = 0; offset < 14; offset += 1) {
+      const weekday = order[(today + offset) % 7]!;
+      if (days && !days.includes(weekday as (typeof days)[number])) continue;
+      if (offset === 0 && days && ranToday) continue;
+      const slot = local.startOfDay.getTime() + offset * DAY_MS + slotMinutes * 60_000;
+      // Today after the time: the next call starts it.
+      return new Date(offset === 0 ? Math.max(slot, now.getTime()) : slot).toISOString();
+    }
+    return null;
+  }
+
   /** The first limit that forbids starting a run now, if any. */
   function limitHit(now: Date): { reason: LimitReason; detail: string } | undefined {
     const window = config.OPENBLOG_SCHEDULE_ALLOWED_WINDOW;
@@ -96,6 +186,44 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
         reason: "outside_window",
         detail: `It is outside OPENBLOG_SCHEDULE_ALLOWED_WINDOW ${window}`
       };
+    }
+    const local = zonedClock(now, config.OPENBLOG_TIMEZONE);
+    const days = config.OPENBLOG_PUBLISH_DAYS;
+    if (days && !days.includes(local.weekday as (typeof days)[number])) {
+      return {
+        reason: "not_publishing_day",
+        detail: `Articles are started on ${days.join(", ")}; today is ${local.weekday}`
+      };
+    }
+    const time = config.OPENBLOG_PUBLISH_TIME;
+    if (time) {
+      const [hours, minutes] = time.split(":").map(Number) as [number, number];
+      if (local.minutes < hours * 60 + minutes) {
+        return { reason: "before_publish_time", detail: `Articles are started from ${time}` };
+      }
+    }
+    if (days && store.runsStartedSince(local.startOfDay) > 0) {
+      return { reason: "already_ran_today", detail: "Today's article was already started" };
+    }
+    const perWeek = config.OPENBLOG_POSTS_PER_WEEK;
+    if (perWeek !== undefined) {
+      const started = store.runsStartedSince(new Date(now.getTime() - 7 * DAY_MS));
+      if (started >= perWeek) {
+        return {
+          reason: "max_posts_per_week",
+          detail: `${started} articles started in the last 7 days; the rhythm is ${perWeek} a week`
+        };
+      }
+    }
+    const perMonth = config.OPENBLOG_MAX_COST_PER_MONTH;
+    if (perMonth !== undefined) {
+      const spent = store.usageSince(local.startOfMonth).costUsd;
+      if (spent >= perMonth) {
+        return {
+          reason: "max_cost_per_month",
+          detail: `$${spent.toFixed(4)} spent this month; the limit is $${perMonth}`
+        };
+      }
     }
     const maxRuns = config.OPENBLOG_SCHEDULE_MAX_RUNS_PER_DAY;
     const maxCost = config.OPENBLOG_SCHEDULE_MAX_COST_PER_DAY;
@@ -181,7 +309,18 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
           insideWindow: window ? inWindow(window, now) : true
         },
         blockedBy: blocked ?? null,
-        acceptedWaiting: research.list({ status: "accepted", limit: 500 }).length
+        acceptedWaiting: research.list({ status: "accepted", limit: 500 }).length,
+        month: {
+          costUsd: store.usageSince(zonedClock(now, config.OPENBLOG_TIMEZONE).startOfMonth).costUsd,
+          cap: config.OPENBLOG_MAX_COST_PER_MONTH ?? null
+        },
+        rhythm: {
+          postsPerWeek: config.OPENBLOG_POSTS_PER_WEEK ?? null,
+          publishDays: config.OPENBLOG_PUBLISH_DAYS ?? null,
+          publishTime: config.OPENBLOG_PUBLISH_TIME ?? null,
+          timezone: config.OPENBLOG_TIMEZONE ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+          nextSlot: nextPublishingSlot(now)
+        }
       };
     },
 
@@ -223,8 +362,8 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
       const limit = limitHit(clock());
       if (limit) {
         logger.info("Scheduler limit reached", limit);
-        // Being outside the window is the normal state of a night schedule, not news.
-        if (limit.reason !== "outside_window") {
+        // Waiting for the window or the next publishing day is the normal state, not news.
+        if (!ROUTINE_LIMITS.includes(limit.reason)) {
           await options.notifier
             ?.notify({
               event: "schedule_limit_reached",

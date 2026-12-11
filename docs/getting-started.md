@@ -15,11 +15,19 @@ docker run -d --name openblog --restart unless-stopped \
 
 Open <http://127.0.0.1:3000/> (from another device: `http://<server address>:3000/`, after publishing the port on that address, e.g. `-p 3000:3000`). The first page asks for the **setup code** that the server prints in its log when it starts: run `docker logs openblog`, copy the code (like `K7QM-3VTR-P9XA`) and choose a password. The address you used is remembered as allowed. From then on the dashboard asks only for the password. Forgot it? `docker exec openblog node apps/cli/dist/index.js password reset`, then use the new code from the log. Scripts can use the API key instead (`api-key` file in the volume, [Operations](operations.md#local-first-protection)).
 
-Then configure everything from **Settings** ([Configuration](configuration.md#from-the-dashboard)): pick the provider order, paste the provider key (stored encrypted, never shown again), choose the model and the publisher, and press **Test** next to each one. Go to **New run**, type a topic and start it. The run page follows the steps; when it ends `awaiting_approval`, read the article and press **Approve and publish**.
+Then the **setup wizard** takes over (ADR-057), five short steps in plain words:
+
+1. **Your blog**: the language, the subjects it covers, who reads it and the tone.
+2. **Artificial intelligence**: OpenRouter (recommended; paste your key) with an **Economy / Balanced / Quality** preset and its estimated cost per article and per month, or any OpenAI-compatible service, or Ollama. **Test the connection** checks it.
+3. **Where to publish**: WordPress (with a guide to create the application password), Ghost (Admin API key) or only Markdown files, with a connection test.
+4. **Rhythm and budget**: articles per week, the days and the time, a monthly budget in dollars, and whether finished articles are published automatically or kept as drafts.
+5. **Try and start**: a test article written with your settings, shown with its cost, published nowhere and not kept; then **Start the autopilot**.
+
+Keys are stored encrypted and never shown again. Everything can be changed later in **Settings** ([Configuration](configuration.md#from-the-dashboard)). The home page then shows whether the autopilot is on, when the next article is due, what this month cost against the budget and anything that needs you.
 
 ![The run page with the article preview](img/dashboard-run.png)
 
-If you prefer variables to the dashboard, pass them with `-e` (or `--env-file .env`) to `docker run`: an environment variable wins over a stored setting and locks it ([precedence](configuration.md#bootstrap-runtime-and-stored-settings)). To let it work on its own, turn on **Scheduler enabled** in Settings (`OPENBLOG_SCHEDULER_ENABLED`).
+If you prefer variables to the dashboard, pass them with `-e` (or `--env-file .env`) to `docker run`: an environment variable wins over a stored setting and locks it ([precedence](configuration.md#bootstrap-runtime-and-stored-settings)). The wizard's last button turns on the scheduler (`OPENBLOG_SCHEDULER_ENABLED`); the home page pauses and resumes it.
 
 The CLI is in the same image:
 

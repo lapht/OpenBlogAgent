@@ -2,12 +2,14 @@ import { createApiClient } from "./api.js";
 import { errorMessage, type ViewContext } from "./context.js";
 import { h, replaceChildren } from "./dom.js";
 import { parseRoute, type BrowserStorage } from "./state.js";
+import { renderHome } from "./views/home.js";
 import { renderNewRun } from "./views/new-run.js";
 import { renderRun } from "./views/run.js";
 import { renderRuns } from "./views/runs.js";
 import { renderSettings } from "./views/settings.js";
 import { renderSetup } from "./views/setup.js";
 import { renderTopics } from "./views/topics.js";
+import { renderWizard } from "./views/wizard.js";
 
 const storage = ((): BrowserStorage | undefined => {
   try {
@@ -84,13 +86,30 @@ async function render(): Promise<void> {
   }
   signOut.hidden = false;
   const route = parseRoute(location.hash);
+  // Until the wizard is done, the home page is the wizard (ADR-057).
+  if (route.name === "home") {
+    try {
+      if (!(await api.session()).setupCompleted) {
+        location.hash = "#/setup";
+        return;
+      }
+    } catch {
+      // the home page reports the error itself
+    }
+  }
   document.querySelectorAll<HTMLAnchorElement>("nav a").forEach((link) => {
-    const section = route.name === "run" ? "runs" : route.name;
+    const section = route.name === "run" ? "runs" : route.name === "setup" ? "home" : route.name;
     const current = link.dataset.nav === section;
     if (current) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
   switch (route.name) {
+    case "home":
+      renderHome(main, context);
+      break;
+    case "setup":
+      renderWizard(main, context, route.step);
+      break;
     case "runs":
       renderRuns(main, context);
       break;

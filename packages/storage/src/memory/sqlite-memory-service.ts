@@ -35,6 +35,8 @@ export interface SQLiteMemoryServiceHandle {
   embeddings: EmbeddingStore;
   /** Dashboard access: password hash, learned hosts, sessions (ADR-056). */
   serverState: ServerStateStore;
+  /** A consistent copy of the whole database (online backup), for trial runs. */
+  backup(filePath: string): Promise<void>;
   disconnect(): Promise<void>;
 }
 
@@ -66,6 +68,9 @@ export async function createSQLiteMemoryService(
     secrets: new SecretStore(db),
     embeddings: new EmbeddingStore(db),
     serverState: new ServerStateStore(db),
+    async backup(filePath: string): Promise<void> {
+      await db.backup(filePath);
+    },
     async disconnect(): Promise<void> {
       await connection.disconnect();
     }

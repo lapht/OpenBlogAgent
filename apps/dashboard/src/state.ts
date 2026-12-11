@@ -360,6 +360,8 @@ export function sourceLabel(field: Pick<SettingField, "kind" | "source" | "locke
 }
 
 export type Route =
+  | { name: "home" }
+  | { name: "setup"; step?: string }
   | { name: "runs" }
   | { name: "new-run" }
   | { name: "run"; id: string }
@@ -370,7 +372,10 @@ export type Route =
 /** Hash routes, so the server serves one page and any address reloads to the same view. */
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, "") || "/";
-  if (path === "/" || path === "/runs") return { name: "runs" };
+  if (path === "/") return { name: "home" };
+  if (path === "/runs") return { name: "runs" };
+  const setup = /^\/setup(?:\/([a-z]+))?$/.exec(path);
+  if (setup) return setup[1] ? { name: "setup", step: setup[1] } : { name: "setup" };
   if (path === "/runs/new") return { name: "new-run" };
   if (path === "/topics") return { name: "topics" };
   if (path === "/settings") return { name: "settings" };

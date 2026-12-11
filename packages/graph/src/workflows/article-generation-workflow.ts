@@ -398,6 +398,8 @@ export interface CreateArticleGenerationWorkflowOptions {
   maxTags?: number;
   /** Language of the articles when the brief names none (OPENBLOG_CONTENT_LANGUAGE). Defaults to `en`. */
   contentLanguage?: string;
+  /** Audience and tone of every article whose brief names none (OPENBLOG_AUDIENCE, OPENBLOG_TONE). */
+  briefDefaults?: { audience?: string; tone?: string };
   /** Generate duplicates without `force` on every run (OPENBLOG_ALLOW_DUPLICATES). */
   allowDuplicates?: boolean;
   /** Semantic duplicate detection (ADR-054). Unset: only exact checks, no embedding calls. */
@@ -722,6 +724,12 @@ export function createArticleGenerationWorkflow(
     const resolved = {
       ...brief,
       language: brief.language ?? contentLanguage,
+      ...((brief.audience ?? options.briefDefaults?.audience)
+        ? { audience: brief.audience ?? options.briefDefaults?.audience }
+        : {}),
+      ...((brief.tone ?? options.briefDefaults?.tone)
+        ? { tone: brief.tone ?? options.briefDefaults?.tone }
+        : {}),
       minWords: brief.minWords ?? baseRules.minWords,
       maxWords: brief.maxWords ?? baseRules.maxWords
     };

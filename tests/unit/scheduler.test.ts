@@ -465,6 +465,75 @@ describe("schedule run-once", () => {
       expect((await day.scheduler!.runOnce()).status).toBe("ran");
     });
 
+    describe("weekly rhythm (ADR-057)", () => {
+      // Thursday 10 December 2026, 08:30 in Rome (07:30 UTC).
+      const thursdayEarly = () => new Date("2026-12-10T07:30:00Z");
+      const thursdayLater = () => new Date("2026-12-10T09:30:00Z");
+      const rhythm = {
+        OPENBLOG_PUBLISH_DAYS: "tue,thu",
+        OPENBLOG_PUBLISH_TIME: "09:00",
+        OPENBLOG_TIMEZONE: "Europe/Rome",
+        OPENBLOG_POSTS_PER_WEEK: "2"
+      };
+
+      it("waits for a publishing day and its time, in the schedule's time zone", async () => {
+        const wednesday = await open(rhythm, () => new Date("2026-12-09T10:00:00Z"));
+        await acceptBest(wednesday);
+        expect(await wednesday.scheduler!.runOnce()).toMatchObject({
+          status: "limit_reached",
+          reason: "not_publishing_day"
+        });
+        const early = await open(rhythm, thursdayEarly);
+        expect(await early.scheduler!.runOnce()).toMatchObject({
+          status: "limit_reached",
+          reason: "before_publish_time"
+        });
+        const status = early.scheduler!.status();
+        expect(status.rhythm).toMatchObject({ postsPerWeek: 2, timezone: "Europe/Rome" });
+        expect(status.rhythm.nextSlot).toBe("2026-12-10T08:00:00.000Z");
+
+        const later = await open(rhythm, thursdayLater);
+        expect((await later.scheduler!.runOnce()).status).toBe("ran");
+      });
+
+      it("starts one article per publishing day and at most the weekly number", async () => {
+        const app = await open(rhythm, thursdayLater);
+        await acceptBest(app);
+        expect((await app.scheduler!.runOnce()).status).toBe("ran");
+        await app.research!.collect();
+        app.research!.accept(app.research!.list({ status: "new", limit: 1 })[0]!.id, { by: "ana" });
+        expect(await app.scheduler!.runOnce()).toMatchObject({ reason: "already_ran_today" });
+        // Next slot: Tuesday 15 December, 09:00 in Rome.
+        expect(app.scheduler!.status().rhythm.nextSlot).toBe("2026-12-15T08:00:00.000Z");
+
+        const weekly = await open(
+          { ...rhythm, OPENBLOG_PUBLISH_DAYS: "", OPENBLOG_POSTS_PER_WEEK: "1" },
+          () => new Date("2026-12-12T09:30:00Z")
+        );
+        expect(await weekly.scheduler!.runOnce()).toMatchObject({ reason: "max_posts_per_week" });
+      });
+
+      it("stops for the month once the monthly budget is spent", async () => {
+        const app = await open({ OPENBLOG_MAX_COST_PER_MONTH: "1" }, thursdayLater);
+        await acceptBest(app);
+        expect((await app.scheduler!.runOnce()).status).toBe("ran");
+        const db = new Database(path.join(dir, "memory.db"));
+        db.prepare("UPDATE workflow_steps SET cost_usd = 0.6").run();
+        db.close();
+        await app.research!.collect();
+        app.research!.accept(app.research!.list({ status: "new", limit: 1 })[0]!.id, { by: "ana" });
+        const outcome = await app.scheduler!.runOnce();
+        expect(outcome).toMatchObject({ status: "limit_reached", reason: "max_cost_per_month" });
+        expect(app.scheduler!.status().month.cap).toBe(1);
+
+        const nextMonth = await open(
+          { OPENBLOG_MAX_COST_PER_MONTH: "1" },
+          () => new Date("2027-01-04T09:30:00Z")
+        );
+        expect((await nextMonth.scheduler!.runOnce()).status).toBe("ran");
+      });
+    });
+
     it("collects before checking limits, since collecting costs nothing", async () => {
       const app = await open({ OPENBLOG_SCHEDULE_MAX_RUNS_PER_DAY: "0" });
       const outcome = await app.scheduler!.runOnce({ collect: true });

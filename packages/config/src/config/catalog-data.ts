@@ -88,7 +88,17 @@ export const SETTING_GROUPS = [
       "OPENBLOG_TAXONOMY_CACHE_TTL_SECONDS"
     ]
   },
-  { id: "language", label: "Language", keys: ["OPENBLOG_CONTENT_LANGUAGE"] },
+  {
+    id: "language",
+    label: "Your blog",
+    keys: [
+      "OPENBLOG_CONTENT_LANGUAGE",
+      "OPENBLOG_SUBJECTS",
+      "OPENBLOG_EXCLUDED_SUBJECTS",
+      "OPENBLOG_AUDIENCE",
+      "OPENBLOG_TONE"
+    ]
+  },
   {
     id: "research",
     label: "Research sources",
@@ -118,6 +128,11 @@ export const SETTING_GROUPS = [
       "OPENBLOG_SCHEDULE_ALLOWED_WINDOW",
       "OPENBLOG_SCHEDULE_LOCK_TTL_MINUTES",
       "OPENBLOG_SCHEDULER_ENABLED",
+      "OPENBLOG_POSTS_PER_WEEK",
+      "OPENBLOG_PUBLISH_DAYS",
+      "OPENBLOG_PUBLISH_TIME",
+      "OPENBLOG_TIMEZONE",
+      "OPENBLOG_MAX_COST_PER_MONTH",
       "OPENBLOG_SCHEDULE_INTERVAL_MINUTES"
     ]
   },
@@ -177,6 +192,18 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
     "Embeddings provider for semantic duplicates: local (default, shipped in the image, no key), ollama, openai-compatible, or none",
   OPENBLOG_EMBEDDINGS_MODEL_DIR:
     "Directory of the local embeddings model; the image sets it, from source `npm run models:fetch` fills models/",
+  OPENBLOG_SUBJECTS:
+    "What the blog is about, one subject per line or comma; the agent finds topics from them",
+  OPENBLOG_EXCLUDED_SUBJECTS: "Subjects the blog never writes about, same format",
+  OPENBLOG_AUDIENCE: "Default audience of every article (a brief's audience overrides it)",
+  OPENBLOG_TONE: "Default tone of every article (a brief's tone overrides it)",
+  OPENBLOG_POSTS_PER_WEEK: "Articles the scheduler starts per week at most (rolling 7 days)",
+  OPENBLOG_PUBLISH_DAYS:
+    "Days the scheduler starts an article on (mon,tue,wed,thu,fri,sat,sun), one per day",
+  OPENBLOG_PUBLISH_TIME: "Time of day (HH:MM, in the schedule's time zone) from which it starts",
+  OPENBLOG_TIMEZONE: "IANA time zone of the schedule, e.g. Europe/Rome; unset: the server's",
+  OPENBLOG_MAX_COST_PER_MONTH:
+    "The scheduler starts nothing once this calendar month's steps cost this many USD",
   OPENBLOG_SCHEDULER_ENABLED:
     "The server runs the scheduler (schedule run-once with collection) by itself every interval",
   OPENBLOG_SCHEDULE_INTERVAL_MINUTES:
