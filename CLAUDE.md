@@ -37,7 +37,7 @@ Commits follow Conventional Commits (commitlint via husky; lint-staged runs pret
 
 ## Local environment
 
-- Local Node is v22 (npm 10) managed by `fnm` (default alias 22, initialised in `~/.zshrc`), matching CI (Node 20/22). In a non-interactive shell run `eval "$(fnm env --shell bash)"; fnm use 22` first, otherwise `/usr/local/bin/node` (v18, too old for Fastify's `diagnostics_channel.tracingChannel`) is picked up.
+- Local Node is v22 (npm 10) managed by `fnm` (default alias 22, initialised in `~/.zshrc`), matching CI (Node 22/24) and the image (Node 22). In a non-interactive shell run `eval "$(fnm env --shell bash)"; fnm use 22` first, otherwise `/usr/local/bin/node` (v18, too old for Fastify's `diagnostics_channel.tracingChannel`) is picked up.
 - npm requests to the registry can stall for ~85s per batch because of broken IPv6 routing, and `npm ci` can fail with `ETIMEDOUT` on an IPv6 address. Prefix npm commands with `NODE_OPTIONS=--dns-result-order=ipv4first` (e.g. `NODE_OPTIONS=--dns-result-order=ipv4first npm ci`), which makes installs take seconds.
 - Don't run `npx npm@10 ci --dry-run` here: it wiped `node_modules`. If `node_modules` is empty or `tsc: command not found`, run `npm ci`.
 

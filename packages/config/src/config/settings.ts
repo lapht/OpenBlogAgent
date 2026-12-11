@@ -22,7 +22,8 @@ export const BOOTSTRAP_KEYS = [
   "OPENBLOG_CORS_ORIGINS",
   "OPENBLOG_API_CONCURRENCY",
   "OPENBLOG_API_QUEUE_SIZE",
-  "OPENBLOG_RUN_STALE_AFTER_MINUTES"
+  "OPENBLOG_RUN_STALE_AFTER_MINUTES",
+  "OPENBLOG_EMBEDDINGS_MODEL_DIR"
 ] as const satisfies readonly SettingKey[];
 
 /** Credentials: from the environment or the encrypted store (ADR-049), never in a settings version. */

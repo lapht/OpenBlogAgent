@@ -21,6 +21,7 @@ export const SETTING_GROUPS = [
       "OLLAMA_MODEL",
       "OLLAMA_EMBEDDING_MODEL",
       "OPENBLOG_EMBEDDINGS_PROVIDER",
+      "OPENBLOG_EMBEDDINGS_MODEL_DIR",
       "OPENBLOG_MODEL_PLANNER",
       "OPENBLOG_MODEL_WRITER",
       "OPENBLOG_MODEL_EDITOR",
@@ -115,7 +116,9 @@ export const SETTING_GROUPS = [
       "OPENBLOG_SCHEDULE_MAX_RUNS_PER_DAY",
       "OPENBLOG_SCHEDULE_MAX_COST_PER_DAY",
       "OPENBLOG_SCHEDULE_ALLOWED_WINDOW",
-      "OPENBLOG_SCHEDULE_LOCK_TTL_MINUTES"
+      "OPENBLOG_SCHEDULE_LOCK_TTL_MINUTES",
+      "OPENBLOG_SCHEDULER_ENABLED",
+      "OPENBLOG_SCHEDULE_INTERVAL_MINUTES"
     ]
   },
   {
@@ -171,7 +174,13 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
   OLLAMA_MODEL: "Ollama model",
   OLLAMA_EMBEDDING_MODEL: "Ollama embeddings model",
   OPENBLOG_EMBEDDINGS_PROVIDER:
-    "Embeddings provider for semantic duplicate detection: none (off, no extra calls), ollama or openai-compatible",
+    "Embeddings provider for semantic duplicates: local (default, shipped in the image, no key), ollama, openai-compatible, or none",
+  OPENBLOG_EMBEDDINGS_MODEL_DIR:
+    "Directory of the local embeddings model; the image sets it, from source `npm run models:fetch` fills models/",
+  OPENBLOG_SCHEDULER_ENABLED:
+    "The server runs the scheduler (schedule run-once with collection) by itself every interval",
+  OPENBLOG_SCHEDULE_INTERVAL_MINUTES:
+    "Minutes between two scheduler calls of the server (at least 5)",
   OPENBLOG_PROVIDERS:
     "Providers tried in order, comma-separated: openrouter, openai-compatible, ollama",
   OPENAI_COMPATIBLE_BASE_URL:

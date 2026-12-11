@@ -155,10 +155,17 @@ export const envSchema = z.object({
   /** Generate a topic, slug or title that was already published (same as passing `--force` on every run). */
   OPENBLOG_ALLOW_DUPLICATES: envBoolean(false),
   /**
-   * Provider of embeddings for semantic duplicate detection (ADR-054): `none` (default, no extra
-   * calls), `ollama` or `openai-compatible`.
+   * Provider of embeddings for semantic duplicates (ADR-054): `local` (default, the model shipped
+   * in the image, computed on the CPU, ADR-055), `ollama`, `openai-compatible`, or `none`.
    */
-  OPENBLOG_EMBEDDINGS_PROVIDER: z.enum(["none", "ollama", "openai-compatible"]).default("none"),
+  OPENBLOG_EMBEDDINGS_PROVIDER: z
+    .enum(["local", "none", "ollama", "openai-compatible"])
+    .default("local"),
+  /**
+   * Directory of the local embeddings model (ADR-055). The image sets it; from source the default
+   * is `models/` of the checkout, filled by `npm run models:fetch`.
+   */
+  OPENBLOG_EMBEDDINGS_MODEL_DIR: optionalString(),
   /** Cosine similarity from which a stored article makes a new one a semantic duplicate. */
   OPENBLOG_DUPLICATE_SEMANTIC_THRESHOLD: z.coerce.number().gt(0).max(1).default(0.9),
 
@@ -234,6 +241,10 @@ export const envSchema = z.object({
   ),
   /** Minutes after which the lock of a `schedule run-once` whose process died counts as stale. */
   OPENBLOG_SCHEDULE_LOCK_TTL_MINUTES: z.coerce.number().int().positive().default(120),
+  /** The server runs `schedule run-once` by itself every interval (ADR-055). Off until set up. */
+  OPENBLOG_SCHEDULER_ENABLED: envBoolean(false),
+  /** Minutes between two calls of the server's scheduler. */
+  OPENBLOG_SCHEDULE_INTERVAL_MINUTES: z.coerce.number().int().min(5).default(60),
 
   /** Webhook that is told when a run needs a person (Slack, Discord or any JSON endpoint). A secret: never logged. */
   OPENBLOG_NOTIFY_WEBHOOK_URL: z.preprocess(

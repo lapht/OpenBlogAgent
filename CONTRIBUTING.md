@@ -20,7 +20,7 @@ This repository enforces Conventional Commits through commitlint.
 
 ## Required Checks
 
-Every pull request and every push to `main` runs `.github/workflows/ci.yml` on Node 20 (the version used in `docker/Dockerfile`) and Node 22. All of these must pass:
+Every pull request and every push to `main` runs `.github/workflows/ci.yml` on Node 22 (the version used in `docker/Dockerfile`) and Node 24. All of these must pass:
 
 1. `npm ci`
 2. `npm run build`

@@ -4,6 +4,7 @@ import { logger } from "@openblog/logger";
 import { OPENBLOG_VERSION } from "@openblog/shared";
 
 import { buildServer } from "./app";
+import { startSchedulerLoop } from "./scheduler-loop";
 
 const bootstrap = async (): Promise<void> => {
   const env = loadEnv();
@@ -40,6 +41,10 @@ const bootstrap = async (): Promise<void> => {
       version: OPENBLOG_VERSION
     }
   });
+
+  // The automatic pipeline runs in this process (ADR-055); it waits until the settings enable it.
+  const scheduler = startSchedulerLoop(application, logger);
+  app.addHook("onClose", async () => scheduler.stop());
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => void app.close().then(() => process.exit(0)));

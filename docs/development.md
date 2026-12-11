@@ -4,7 +4,7 @@ How to work on OpenBlogAgent itself. Contribution rules (branches, commit conven
 
 ## Setup
 
-Node 20 or 22 with npm (not pnpm). From a clone:
+Node 22 or 24 with npm (not pnpm). From a clone:
 
 ```bash
 npm ci
@@ -27,7 +27,7 @@ Packages depend on each other through workspace links and `main: dist/index.js`,
 | `npm run check:deps`    | Every imported package is declared by the workspace that imports it                                                |
 | `npm run check:version` | All workspaces share one version                                                                                   |
 
-CI (`.github/workflows/ci.yml`) runs all of them on Node 20 and 22, the browser smoke test, and builds and starts the Docker image.
+CI (`.github/workflows/ci.yml`) runs all of them on Node 22 and 24, the browser smoke test, and builds and starts the Docker image.
 
 ## Tests
 

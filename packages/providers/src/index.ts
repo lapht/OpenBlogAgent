@@ -93,3 +93,4 @@ export * from "./types";
 export * from "./openrouter";
 export * from "./ollama";
 export * from "./openai-compatible";
+export * from "./local";

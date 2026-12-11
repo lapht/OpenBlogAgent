@@ -29,15 +29,14 @@ OpenBlogAgent plans, writes, edits and optimizes an article with an LLM, checks 
 
 ## Quick start
 
-With Docker Compose:
+One command, nothing else to install:
 
 ```bash
-git clone https://github.com/lapht/OpenBlogAgent.git && cd OpenBlogAgent
-cp .env.example .env
-docker compose -f docker/docker-compose.yml --profile server up -d server
+docker run -d --name openblog --restart unless-stopped \
+  -p 127.0.0.1:3000:3000 -v openblog-data:/app/data ghcr.io/lapht/openblogagent
 ```
 
-Open <http://127.0.0.1:3000/>, keep the API key it shows once, then configure a provider in **Settings** and start a **New run**. The CLI is in the same image (`docker compose -f docker/docker-compose.yml run --rm openblog generate "Why caching matters"`). From source: `npm ci && npm run build`, then `npm start -- generate "Why caching matters" --dry-run`.
+Open <http://127.0.0.1:3000/>, keep the API key it shows once, then configure a provider in **Settings** and start a **New run**. The image runs the server, the dashboard and the scheduler, and ships the embeddings model it needs. The CLI is in the same image (`docker exec openblog node apps/cli/dist/index.js list`). From source: `npm ci && npm run build`, then `npm start -- generate "Why caching matters" --dry-run`.
 
 Full walkthrough: [Getting started](docs/getting-started.md).
 
