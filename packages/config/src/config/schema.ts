@@ -222,6 +222,14 @@ export const envSchema = z.object({
     z.coerce.number().positive().optional()
   ),
 
+  /**
+   * With subjects: find topics by itself on Wikipedia and in the feeds of sites it discovers and
+   * keeps (ADR-061), besides the sources file. No key needed.
+   */
+  OPENBLOG_RESEARCH_AUTO_SOURCES: envBoolean(true),
+  /** With fewer `new` candidates than this, the model proposes uncovered subtopics (at most daily; 0: never). */
+  OPENBLOG_RESEARCH_MIN_FRESH: z.coerce.number().int().min(0).max(50).default(5),
+
   /** Candidates scoring at least this (0-100) are accepted without a human when collected. Unset: never. */
   OPENBLOG_RESEARCH_AUTO_ACCEPT_MIN_SCORE: z.preprocess(
     (value) => (value === "" ? undefined : value),

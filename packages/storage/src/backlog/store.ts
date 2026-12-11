@@ -50,6 +50,8 @@ export interface CandidateRecord {
   workflowId: string | null;
   /** The proposed angle, once enriched; null before. */
   enrichment: CandidateEnrichment | null;
+  /** The profile subject it belongs to, when its source knows (ADR-061). */
+  subject: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -66,6 +68,8 @@ export interface CandidateInput {
   score: number;
   breakdown: Record<string, number>;
   motivation: string;
+  /** The profile subject it belongs to, when its source knows. */
+  subject?: string;
 }
 
 export interface UpsertOutcome {
@@ -115,6 +119,7 @@ interface CandidateRow {
   decided_at: string | null;
   workflow_id: string | null;
   enrichment_json: string | null;
+  subject: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -158,8 +163,8 @@ export class TopicBacklogStore {
                 `INSERT INTO topic_candidates
                  (id, title, title_normalized, url, url_key, source, summary, published_at,
                   collected_at, score, score_breakdown_json, motivation, status,
-                  decided_by, decision_note, decided_at, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                  decided_by, decision_note, decided_at, subject, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
               )
               .run(
                 id,
@@ -178,6 +183,7 @@ export class TopicBacklogStore {
                 auto ? "auto" : null,
                 auto ? `score ${input.score} reached the auto-accept threshold` : null,
                 auto ? now : null,
+                input.subject ?? null,
                 now,
                 now
               );
@@ -188,7 +194,8 @@ export class TopicBacklogStore {
                 `UPDATE topic_candidates
                SET score = ?, score_breakdown_json = ?, motivation = ?, summary = COALESCE(?, summary),
                    published_at = COALESCE(?, published_at), collected_at = ?, status = ?,
-                   decided_by = ?, decision_note = ?, decided_at = ?, updated_at = ?
+                   decided_by = ?, decision_note = ?, decided_at = ?,
+                   subject = COALESCE(?, subject), updated_at = ?
                WHERE id = ?`
               )
               .run(
@@ -202,6 +209,7 @@ export class TopicBacklogStore {
                 auto ? "auto" : null,
                 auto ? `score ${input.score} reached the auto-accept threshold` : null,
                 auto ? now : null,
+                input.subject ?? null,
                 now,
                 existing.id
               );
@@ -214,6 +222,14 @@ export class TopicBacklogStore {
       .immediate();
 
     return outcome;
+  }
+
+  /** Whether a candidate with this URL key is stored, whatever its status. */
+  hasUrlKey(key: string): boolean {
+    return (
+      this.db.prepare("SELECT 1 FROM topic_candidates WHERE url_key = ? LIMIT 1").get(key) !==
+      undefined
+    );
   }
 
   /** Candidates, best score first (then newest). */
@@ -403,6 +419,7 @@ export class TopicBacklogStore {
       enrichment: row.enrichment_json
         ? (JSON.parse(row.enrichment_json) as CandidateEnrichment)
         : null,
+      subject: row.subject ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at
     };

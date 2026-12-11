@@ -17,7 +17,7 @@ export {
 } from "./fetcher";
 export { isPrivateAddress } from "./ip";
 export * from "./topics/types";
-export { collectTopicCandidates, createTopicSource } from "./topics/collect";
+export { collectTopicCandidates, createTopicSource, mergeCandidates } from "./topics/collect";
 export { parseSourcesFile, SourcesConfigError } from "./topics/config";
 export { FeedTopicSource, parseFeed } from "./topics/feed";
 export { SitemapTopicSource, titleFromUrl } from "./topics/sitemap";
@@ -40,3 +40,21 @@ export {
   type SourceReader
 } from "./sources/reader";
 export { extractReadableText, htmlToText, type ExtractedPage } from "./sources/extract";
+export { parseRobots, robotsAllow } from "./discovery/robots";
+export {
+  createPoliteFetcher,
+  DEFAULT_POLITE_INTERVAL_MS,
+  type PoliteFetcher,
+  type PoliteFetchOptions,
+  type PoliteFetcherOptions
+} from "./discovery/polite";
+export {
+  parseWikipediaLinks,
+  parseWikipediaSearch,
+  wikipediaHost,
+  wikipediaLinksUrl,
+  wikipediaPageUrl,
+  wikipediaSearchUrl,
+  type WikipediaPage
+} from "./discovery/wikipedia";
+export { discoverFeedLinks } from "./discovery/feeds";

@@ -325,6 +325,30 @@ const migrations: Migration[] = [
         created_at TEXT NOT NULL
       );
     `);
+  },
+
+  // v18: sources the agent found and keeps by itself (ADR-061), and the subject of each candidate.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS managed_sources (
+        url TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        site TEXT NOT NULL,
+        subject TEXT,
+        origin TEXT NOT NULL,
+        status TEXT NOT NULL,
+        failures INTEGER NOT NULL DEFAULT 0,
+        off_topic INTEGER NOT NULL DEFAULT 0,
+        entries INTEGER NOT NULL DEFAULT 0,
+        reason TEXT,
+        last_checked_at TEXT,
+        last_ok_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `);
+    addMissingColumns(db, "topic_candidates", { subject: "TEXT" });
   }
 ];
 

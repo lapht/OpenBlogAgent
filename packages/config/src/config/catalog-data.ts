@@ -104,6 +104,8 @@ export const SETTING_GROUPS = [
     label: "Research sources",
     keys: [
       "OPENBLOG_RESEARCH_SOURCES_FILE",
+      "OPENBLOG_RESEARCH_AUTO_SOURCES",
+      "OPENBLOG_RESEARCH_MIN_FRESH",
       "OPENBLOG_RESEARCH_ENRICH",
       "OPENBLOG_RESEARCH_ENRICH_LIMIT",
       "OPENBLOG_RESEARCH_MAX_COST",
@@ -272,6 +274,10 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
   OPENBLOG_FETCH_USER_AGENT: "User-Agent header",
   OPENBLOG_RESEARCH_SOURCES_FILE:
     "YAML or JSON file listing the feeds and sitemaps that research collect reads",
+  OPENBLOG_RESEARCH_AUTO_SOURCES:
+    "With subjects, find topics on Wikipedia and in feeds the agent discovers and keeps itself; no key needed",
+  OPENBLOG_RESEARCH_MIN_FRESH:
+    "With fewer new candidates than this, the model proposes subtopics not yet covered (at most daily; 0: never)",
   OPENBLOG_RESEARCH_ENRICH:
     "Ask the model for an angle, working title, target keyword and motivation for new candidates when they are collected (one call each)",
   OPENBLOG_RESEARCH_ENRICH_LIMIT:

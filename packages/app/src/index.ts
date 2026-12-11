@@ -34,7 +34,8 @@ import {
 } from "@openblog/publishers";
 import { createSQLiteMemoryService, type SQLiteMemoryServiceHandle } from "@openblog/storage";
 
-import { createSourceReader, type ContentFetcher } from "@openblog/research";
+import { createPoliteFetcher, createSourceReader, type ContentFetcher } from "@openblog/research";
+import { createAutoSources } from "./auto-sources";
 import { createContentFetcherFromConfig } from "./fetcher";
 import { loadPromptOverrides } from "./prompts";
 import { createConnectionTester, type ConnectionTester } from "./connections";
@@ -115,6 +116,7 @@ export {
   type EnrichOutcome,
   type ResearchService
 } from "./research";
+export { createAutoSources, MAX_ACTIVE_FEEDS, type AutoSources } from "./auto-sources";
 export {
   createProfileService,
   PROFILE_REFRESH_DAYS,
@@ -162,6 +164,8 @@ export interface ApplicationOverrides {
   tagProvider?: ITagProvider;
   /** Replaces the safe content fetcher the research sources are read through (tests). */
   fetcher?: ContentFetcher;
+  /** Pacing of the automatic sources' requests (tests: no wait). */
+  politeFetcher?: { minIntervalMs?: number; sleep?: (ms: number) => Promise<void> };
   /** Timing of the autopilot's post-publish check (tests). */
   autopilotGuard?: { verifyDelaysMs?: number[]; sleep?: (ms: number) => Promise<void> };
   /** Replaces the webhook notifier built from `OPENBLOG_NOTIFY_*` (tests). */
@@ -453,20 +457,6 @@ async function buildRuntime(
     embeddings: semantic?.model ?? "off"
   });
 
-  const research = memoryStore
-    ? createResearchService({
-        config,
-        backlog: memoryStore.backlog,
-        llm,
-        fetcher,
-        semantic,
-        logger,
-        clock: overrides.clock,
-        recordUsage: (kind, usage) =>
-          memoryStore.scheduler.recordModelUsage(kind, usage, overrides.clock?.())
-      })
-    : undefined;
-
   const profile = memoryStore
     ? createProfileService({
         config,
@@ -477,6 +467,40 @@ async function buildRuntime(
         llm,
         logger,
         clock: overrides.clock
+      })
+    : undefined;
+  const autoSources = memoryStore
+    ? createAutoSources({
+        store: memoryStore.sources,
+        fetcher: createPoliteFetcher(fetcher, {
+          userAgent: config.OPENBLOG_FETCH_USER_AGENT,
+          // An injected fetcher is not the network: nothing to space out.
+          ...(overrides.fetcher ? { minIntervalMs: 0 } : {}),
+          ...overrides.politeFetcher
+        }),
+        state: memoryStore.serverState,
+        language: config.OPENBLOG_CONTENT_LANGUAGE,
+        semantic,
+        logger,
+        clock: overrides.clock ?? (() => new Date())
+      })
+    : undefined;
+
+  const research = memoryStore
+    ? createResearchService({
+        config,
+        backlog: memoryStore.backlog,
+        llm,
+        fetcher,
+        semantic,
+        logger,
+        clock: overrides.clock,
+        recordUsage: (kind, usage) =>
+          memoryStore.scheduler.recordModelUsage(kind, usage, overrides.clock?.()),
+        profile,
+        autoSources,
+        state: memoryStore.serverState,
+        managedSources: memoryStore.sources
       })
     : undefined;
 

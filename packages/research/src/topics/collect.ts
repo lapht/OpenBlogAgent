@@ -79,11 +79,22 @@ export async function collectTopicCandidates(
     })
   );
 
+  return {
+    candidates: mergeCandidates(results.flatMap((result) => result.kept)),
+    sources: results.map((result) => result.report)
+  };
+}
+
+/**
+ * Collapses entries that share a URL (canonicalized) or a normalized title into one, kept from the
+ * heaviest source and completed from the others, newest first.
+ */
+export function mergeCandidates(candidates: TopicCandidate[]): TopicCandidate[] {
   const merged: TopicCandidate[] = [];
   const byUrl = new Map<string, TopicCandidate>();
   const byTitle = new Map<string, TopicCandidate>();
 
-  for (const candidate of results.flatMap((result) => result.kept)) {
+  for (const candidate of candidates) {
     const key = urlKey(candidate.url);
     const titleKey = normalizeTopic(candidate.title);
     const existing = (key ? byUrl.get(key) : undefined) ?? byTitle.get(titleKey);
@@ -100,6 +111,7 @@ export async function collectTopicCandidates(
     const loser = winner === existing ? candidate : existing;
     winner.publishedAt ??= loser.publishedAt;
     winner.summary ??= loser.summary;
+    winner.subject ??= loser.subject;
     if (winner !== existing) {
       merged[merged.indexOf(existing)] = winner;
     }
@@ -117,5 +129,5 @@ export async function collectTopicCandidates(
     return a.publishedAt < b.publishedAt ? 1 : -1;
   });
 
-  return { candidates: merged, sources: results.map((result) => result.report) };
+  return merged;
 }

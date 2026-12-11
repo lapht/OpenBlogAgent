@@ -42,3 +42,11 @@ export {
   type ProfileAgent,
   type ProfileAgentInput
 } from "./profile/agent";
+export {
+  checkGapTopics,
+  createGapAgent,
+  gapTopicsSchema,
+  type GapAgent,
+  type GapAgentInput,
+  type GapTopic
+} from "./gap/agent";

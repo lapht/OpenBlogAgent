@@ -4,6 +4,7 @@ import { TopicBacklogStore } from "../backlog";
 import { EmbeddingStore } from "../embeddings";
 import { ServerStateStore } from "../access";
 import { ProfileStore } from "../profile";
+import { ManagedSourceStore } from "../sources";
 import { AutopilotStore, SchedulerStore } from "../scheduler";
 import { SecretStore } from "../secrets";
 import { SettingsStore } from "../settings";
@@ -40,6 +41,8 @@ export interface SQLiteMemoryServiceHandle {
   serverState: ServerStateStore;
   /** Versions of the editorial profile built from the subjects (ADR-060). */
   profiles: ProfileStore;
+  /** Sources the agent found and keeps by itself (ADR-061). */
+  sources: ManagedSourceStore;
   /** A consistent copy of the whole database (online backup), for trial runs. */
   backup(filePath: string): Promise<void>;
   disconnect(): Promise<void>;
@@ -75,6 +78,7 @@ export async function createSQLiteMemoryService(
     embeddings: new EmbeddingStore(db),
     serverState: new ServerStateStore(db),
     profiles: new ProfileStore(db),
+    sources: new ManagedSourceStore(db),
     async backup(filePath: string): Promise<void> {
       await db.backup(filePath);
     },

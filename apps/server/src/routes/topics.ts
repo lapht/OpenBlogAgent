@@ -63,6 +63,10 @@ const candidate = {
         "The model's proposal (angle, workingTitle, targetKeyword, motivation); informative, the score ignores it.",
       additionalProperties: true
     },
+    subject: {
+      ...nullableString,
+      description: "The subject of the editorial profile it was found for (automatic sources)."
+    },
     createdAt: { type: "string" },
     updatedAt: { type: "string" }
   }
@@ -269,13 +273,26 @@ export async function registerTopicRoutes(
     })
   );
 
+  app.get(
+    "/topics/sources",
+    {
+      schema: {
+        summary: "Where topics come from",
+        description:
+          "The sources file (or why it cannot be read) and the sources the agent found by itself (ADR-061): feeds it reads (`active`), feeds it pruned (`dropped`, with the reason) and sites it looked at and turned down (`rejected`). Read-only.",
+        tags: ["topics"]
+      }
+    },
+    async () => research().sources()
+  );
+
   app.post(
     "/topics/collect",
     {
       schema: {
         summary: "Collect topic candidates from the configured sources",
         description:
-          "Reads the sources of `OPENBLOG_RESEARCH_SOURCES_FILE`, scores the candidates and stores the new ones. Repeating it does not duplicate. Runs while the request waits; a failing source is reported in `sources`.",
+          "Reads the sources of `OPENBLOG_RESEARCH_SOURCES_FILE` and, with subjects, the automatic sources (Wikipedia, the feeds the agent keeps, feed discovery and gap analysis, ADR-061), scores the candidates and stores the new ones. Repeating it does not duplicate. Runs while the request waits; a failing source is reported in `sources`.",
         tags: ["topics"],
         response: {
           200: {
@@ -304,6 +321,12 @@ export async function registerTopicRoutes(
                 }
               },
               enrichment: { type: "object", additionalProperties: true },
+              automatic: {
+                type: "object",
+                additionalProperties: true,
+                description:
+                  "Feeds added and dropped, and the gap analysis, when the automatic sources ran."
+              },
               candidates: {
                 type: "array",
                 items: {

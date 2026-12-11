@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Science</title>
+  <entry><title>How volcanoes erupt</title><link href="https://science.howstuffworks.com/volcano"/><updated>2026-12-08T10:00:00Z</updated></entry>
+  <entry><title>Why the sky is blue</title><link href="https://science.howstuffworks.com/sky"/><updated>2026-12-07T10:00:00Z</updated></entry>
+  <entry><title>The physics of roller coasters</title><link href="https://science.howstuffworks.com/coaster"/><updated>2026-12-06T10:00:00Z</updated></entry>
+</feed>

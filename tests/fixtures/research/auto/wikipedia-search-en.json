@@ -1,0 +1,40 @@
+{
+  "pages": [
+    {
+      "id": 2458121,
+      "key": "Home_recording",
+      "title": "Home recording",
+      "excerpt": "<span class=\"searchmatch\">Home</span> <span class=\"searchmatch\">recording</span> is the practice of <span class=\"searchmatch\">recording</span> sound in a private <span class=\"searchmatch\">home</span> instead of a professional <span class=\"searchmatch\">recording</span> studio. A studio set up for <span class=\"searchmatch\">home</span> <span class=\"searchmatch\">recording</span> is called",
+      "matched_title": null,
+      "anchor": null,
+      "description": "Recording made at someone's home",
+      "thumbnail": null
+    },
+    {
+      "id": 1597125,
+      "key": "Audio_Home_Recording_Act",
+      "title": "Audio Home Recording Act",
+      "excerpt": "The Audio <span class=\"searchmatch\">Home</span> <span class=\"searchmatch\">Recording</span> Act of 1992 (AHRA) amended the United States copyright law by adding Chapter 10, &quot;Digital Audio <span class=\"searchmatch\">Recording</span> Devices and Media&quot;.",
+      "matched_title": null,
+      "anchor": null,
+      "description": "1992 act that amended United States copyright law",
+      "thumbnail": {
+        "mimetype": "image/svg+xml",
+        "width": 60,
+        "height": 60,
+        "duration": null,
+        "url": "//thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Great_Seal_of_the_United_States_%28obverse%29.svg/60px-Great_Seal_of_the_United_States_%28obverse%29.svg.png?utm_source=en.wikipedia.org&utm_campaign=rest&utm_content=thumbnail"
+      }
+    },
+    {
+      "id": 18935307,
+      "key": "Home_Recording_Rights_Coalition",
+      "title": "Home Recording Rights Coalition",
+      "excerpt": "The <span class=\"searchmatch\">Home</span> <span class=\"searchmatch\">Recording</span> Rights Coalition is a non-profit advocacy organization in the U.S., whose mission is to protect the rights of consumers to view, listen",
+      "matched_title": null,
+      "anchor": null,
+      "description": "Consumer advocacy organization",
+      "thumbnail": null
+    }
+  ]
+}

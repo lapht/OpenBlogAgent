@@ -1,4 +1,4 @@
-import type { ProfilePayload, ProfileSubject } from "../api.js";
+import type { ProfilePayload, ProfileSubject, TopicSources } from "../api.js";
 import { errorBox, errorMessage, withBusy, type ViewContext } from "../context.js";
 import { h, replaceChildren } from "../dom.js";
 import { BLOG } from "../text.js";
@@ -31,11 +31,56 @@ function subjectCard(subject: ProfileSubject): HTMLElement {
   );
 }
 
+/** The feeds the agent keeps and those it dropped, read-only (ADR-061). */
+function sourcesSection(sources: TopicSources): HTMLElement {
+  const active = sources.managed.filter((source) => source.status === "active");
+  const dropped = sources.managed.filter((source) => source.status === "dropped");
+  return h(
+    "section",
+    { class: "card", "data-section": "sources" },
+    h("h2", {}, BLOG.sources),
+    h("p", { class: "muted" }, sources.automatic ? BLOG.sourcesIntro : BLOG.sourcesOff),
+    sources.automatic && active.length === 0 ? h("p", {}, BLOG.noFeeds) : null,
+    active.length > 0
+      ? h(
+          "ul",
+          {},
+          active.map((source) =>
+            h(
+              "li",
+              { "data-feed": source.url },
+              h(
+                "a",
+                { href: source.site, rel: "noopener noreferrer", target: "_blank" },
+                source.name
+              ),
+              " — ",
+              h("span", { class: "muted" }, BLOG.feed(source.entries, source.subject))
+            )
+          )
+        )
+      : null,
+    dropped.length > 0
+      ? [
+          h("h4", {}, BLOG.dropped),
+          h(
+            "ul",
+            {},
+            dropped.map((source) =>
+              h("li", {}, source.name, " — ", h("span", { class: "muted" }, source.reason ?? ""))
+            )
+          )
+        ]
+      : null,
+    sources.file ? h("p", { class: "muted" }, BLOG.file(sources.file.path)) : null
+  );
+}
+
 /** The editorial profile, read-only (ADR-060). */
 export function renderBlog(root: HTMLElement, context: ViewContext): void {
   replaceChildren(root, h("p", { class: "muted" }, "Loading…"));
 
-  const draw = (payload: ProfilePayload): void => {
+  const draw = (payload: ProfilePayload, sources?: TopicSources): void => {
     const record = payload.profile;
     const regenerate = h("button", { type: "button" }, BLOG.regenerate);
     regenerate.disabled = payload.state === "no_subjects";
@@ -43,7 +88,7 @@ export function renderBlog(root: HTMLElement, context: ViewContext): void {
       void withBusy(context, regenerate, async () => {
         await context.api.regenerateProfile();
         context.toast(BLOG.rebuilt);
-        draw(await context.api.profile());
+        draw(await context.api.profile(), sources);
       });
     });
     replaceChildren(
@@ -90,12 +135,12 @@ export function renderBlog(root: HTMLElement, context: ViewContext): void {
               : null,
             record.profile.subjects.map(subjectCard)
           ]
-        : null
+        : null,
+      sources ? sourcesSection(sources) : null
     );
   };
 
-  context.api
-    .profile()
-    .then(draw)
+  Promise.all([context.api.profile(), context.api.topicSources().catch(() => undefined)])
+    .then(([payload, sources]) => draw(payload, sources))
     .catch((error: unknown) => replaceChildren(root, errorBox(errorMessage(error))));
 }

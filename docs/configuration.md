@@ -167,13 +167,15 @@ Research features (feeds, sitemaps, source pages) read external URLs only throug
 | `OPENBLOG_FETCH_MAX_REDIRECTS` | `5`                                     | Redirects followed; each one is validated again                                                              |
 | `OPENBLOG_FETCH_USER_AGENT`    | `OpenBlogAgent/<version> (+repository)` | `User-Agent` header                                                                                          |
 
-Only `http` and `https` are fetched, never with credentials in the URL. Content types: HTML, XHTML, XML, RSS, Atom and plain text.
+Only `http` and `https` are fetched, never with credentials in the URL. Content types: HTML, XHTML, XML, RSS, Atom, plain text and JSON (Wikipedia's API).
 
 ## Research sources
 
 | Variable                                  | Default | Purpose                                                                                                                                                   |
 | ----------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OPENBLOG_RESEARCH_SOURCES_FILE`          | none    | YAML or JSON file listing the feeds and sitemaps that `research collect` reads                                                                            |
+| `OPENBLOG_RESEARCH_AUTO_SOURCES`          | `true`  | With subjects, find topics on Wikipedia and in feeds the agent discovers and keeps itself; no key needed                                                  |
+| `OPENBLOG_RESEARCH_MIN_FRESH`             | `5`     | With fewer new candidates than this, the model proposes subtopics not yet covered (at most daily; `0`: never)                                             |
 | `OPENBLOG_RESEARCH_ENRICH`                | `false` | Ask the model for an angle, working title, target keyword and motivation for new candidates when they are collected (one call each)                       |
 | `OPENBLOG_RESEARCH_ENRICH_LIMIT`          | `5`     | With `OPENBLOG_RESEARCH_ENRICH`, how many of the best new candidates of a collection are enriched                                                         |
 | `OPENBLOG_RESEARCH_MAX_COST`              | none    | Stop enriching in one invocation (a collection, `topics enrich --top`) once the provider-reported cost in USD reaches this; separate from the run budgets |
@@ -191,6 +193,19 @@ sources:
     url: https://docs.example.net/sitemap.xml
     include: [guides] # keep only entries mentioning at least one of these
 ```
+
+The sources file is optional once the blog has subjects: the automatic sources (ADR-061) need nothing else, and the file adds to them.
+
+### Automatic sources
+
+With `OPENBLOG_SUBJECTS` set and `OPENBLOG_RESEARCH_AUTO_SOURCES=true`, every collection also reads, in the blog's language and with no key:
+
+- **Wikipedia**: six searches per collection on the subjects and subtopics of the editorial profile (ADR-060), taken in turn; pages on topic become evergreen candidates (weight 1) grounded on the page itself. Answers are reused for a week.
+- **The feeds the agent keeps**: read at every collection (weight 1.5, so a site's own article wins a merge); only entries about a subject (its words, or its meaning with embeddings) become candidates. A feed is dropped after 3 failed reads in a row, or 3 collections in a row with under 20% of entries on topic.
+- **Feed discovery**: while fewer than 20 feeds are kept, up to 3 new sites per collection, taken from the external links of the Wikipedia pages found (catalogues, archives, social networks and encyclopedias left out). The agent reads the site's `robots.txt`, then its home page for `<link rel="alternate">` RSS or Atom feeds (else `/feed`), and keeps a feed that parses, has at least 3 entries and is on topic; a site turned down is not looked at again.
+- **Gap analysis**: when fewer than `OPENBLOG_RESEARCH_MIN_FRESH` candidates are `new`, at most once a day, the model proposes subtopics the blog has not covered; proposals close to a published or queued article (words, or meaning with embeddings) are skipped, the others are grounded on a Wikipedia page that is not already a candidate.
+
+Requests to one host are at least a second apart, through the content fetcher above. News search feeds (Google News, Bing News) are not used: their terms allow only personal, non-commercial readers, and Google's `robots.txt` forbids its RSS search to crawlers. The dashboard's Blog page lists the feeds kept and dropped (`GET /topics/sources`).
 
 Unknown fields, duplicate names and non-http(s) URLs are rejected with the file name and every problem. All requests go through the content fetcher above, so its limits and address rules apply.
 

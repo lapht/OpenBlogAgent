@@ -26,6 +26,8 @@ export interface TopicCandidate {
   /** ISO 8601; the entry's published date, or the sitemap's lastmod. */
   publishedAt?: string;
   summary?: string;
+  /** The profile subject it was found for (automatic sources, ADR-061). */
+  subject?: string;
 }
 
 /** What a source produced: entries, plus non-fatal problems (a child sitemap that failed). */
@@ -43,7 +45,8 @@ export interface TopicSource {
 /** Result of one source in a collection; a failing source is reported here, never thrown. */
 export interface SourceReport {
   name: string;
-  type: TopicSourceType;
+  /** `wikipedia`, `discovery` and `gap` are the automatic sources (ADR-061). */
+  type: TopicSourceType | "wikipedia" | "discovery" | "gap";
   url: string;
   status: "ok" | "failed";
   /** Entries kept from this source (after include/exclude), before the merge across sources. */

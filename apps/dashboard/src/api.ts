@@ -56,6 +56,26 @@ export interface ProfileRecord {
   createdAt: string;
 }
 
+/** A source the agent found by itself (ADR-061). */
+export interface ManagedSource {
+  url: string;
+  kind: "feed" | "site";
+  name: string;
+  site: string;
+  subject: string | null;
+  status: "active" | "dropped" | "rejected";
+  entries: number;
+  reason: string | null;
+  lastOkAt: string | null;
+}
+
+/** `GET /topics/sources`. */
+export interface TopicSources {
+  automatic: boolean;
+  file: { path: string; sources?: Array<{ name: string; url: string }>; error?: string } | null;
+  managed: ManagedSource[];
+}
+
 /** `GET /profile`: the editorial profile and whether it matches the settings (ADR-060). */
 export interface ProfilePayload {
   state: "current" | "no_subjects" | "missing" | "settings_changed" | "expired";
@@ -447,6 +467,7 @@ export function createApiClient(options: ApiClientOptions) {
     overview: () => request<Overview>("GET", "/overview"),
     profile: () => request<ProfilePayload>("GET", "/profile"),
     regenerateProfile: () => request<{ profile: ProfileRecord }>("POST", "/profile/regenerate"),
+    topicSources: () => request<TopicSources>("GET", "/topics/sources"),
     listRuns: (limit = 50) =>
       request<{ runs: RunSummary[] }>("GET", `/runs?limit=${limit}`).then((result) => result.runs),
     getRun: (workflowId: string) => request<RunDetails>("GET", `/runs/${id(workflowId)}`),

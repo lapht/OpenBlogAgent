@@ -20,8 +20,9 @@ export const DEFAULT_FETCH_MAX_REDIRECTS = 5;
 export const DEFAULT_FETCH_USER_AGENT =
   "OpenBlogAgent/0.2 (+https://github.com/lapht/OpenBlogAgent)";
 
-/** Media types the fetcher returns: HTML, XML, RSS/Atom and plain text. */
+/** Media types the fetcher returns: HTML, XML, RSS/Atom, plain text and JSON (public APIs). */
 const ALLOWED_TYPES = new Set([
+  "application/json",
   "text/html",
   "application/xhtml+xml",
   "text/xml",
@@ -226,7 +227,7 @@ export class SafeContentFetcher implements ContentFetcher {
         headers: {
           "user-agent": this.userAgent,
           accept:
-            "text/html, application/xhtml+xml, application/xml, application/rss+xml, application/atom+xml, text/xml, text/plain;q=0.9",
+            "text/html, application/xhtml+xml, application/xml, application/rss+xml, application/atom+xml, text/xml, application/json;q=0.9, text/plain;q=0.9",
           "accept-encoding": "identity"
         }
       });

@@ -1,19 +1,22 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createResearchAgent } from "@openblog/agents";
+import { createGapAgent, createResearchAgent } from "@openblog/agents";
 import type { EnvSchema } from "@openblog/config";
 import type { LlmPort, SemanticMatch } from "@openblog/graph";
 import type { ILogger } from "@openblog/logger";
 import {
   collectTopicCandidates,
+  mergeCandidates,
   parseSourcesFile,
   ResearchError,
   scoreCandidate,
   SourcesConfigError,
   urlKey,
   type ContentFetcher,
+  tokenOverlap,
   type SourceReport,
+  type TopicCandidate,
   type TopicSourceConfig
 } from "@openblog/research";
 import {
@@ -21,17 +24,32 @@ import {
   type CandidateEnrichment,
   type CandidateRecord,
   type CandidateStatus,
+  type ManagedSourceRecord,
+  type ManagedSourceStore,
+  type ServerStateStore,
   type TopicBacklogStore
 } from "@openblog/storage";
 import {
   articleBriefSchema,
   candidateBriefSchema,
   formatBriefIssues,
-  type ArticleBrief
+  parseSubjects,
+  type ArticleBrief,
+  type EditorialProfile
 } from "@openblog/types";
 
+import type { AutoSources } from "./auto-sources";
 import { createContentFetcherFromConfig } from "./fetcher";
+import type { ProfileService } from "./profile";
 import type { SemanticIndex } from "./semantic";
+
+/** Gap analysis runs at most once in this period (ADR-061). */
+export const GAP_INTERVAL_MS = 86_400_000;
+const GAP_KEY = "research.gapAt";
+/** Word overlap with a covered title from which a gap proposal is a repeat. */
+const GAP_OVERLAP = 0.6;
+/** Weight of a gap proposal: above Wikipedia's own pages, below a site's feed. */
+const GAP_WEIGHT = 1.2;
 
 /** Reads and validates the sources file; throws with the file name and every problem. */
 export function loadResearchSources(file: string): TopicSourceConfig[] {
@@ -68,6 +86,13 @@ export interface CollectOutcome {
   };
   /** Present when `OPENBLOG_RESEARCH_ENRICH` is on: what asking the model for angles did. */
   enrichment?: EnrichOutcome;
+  /** What the automatic sources did (ADR-061); absent without subjects or with them off. */
+  automatic?: {
+    feedsAdded: ManagedSourceRecord[];
+    feedsDropped: Array<{ url: string; reason: string }>;
+    /** Topics the model proposed because too few fresh candidates were left, and what was kept. */
+    gap?: { proposed: number; kept: number; skipped: Array<{ title: string; reason: string }> };
+  };
 }
 
 /** What one round of enrichment did. */
@@ -86,6 +111,15 @@ export interface EnrichOutcome {
 export interface ResearchService {
   collect(): Promise<CollectOutcome>;
   list(filter?: { status?: CandidateStatus; limit?: number }): CandidateRecord[];
+  /**
+   * Where topics come from: the sources file (or why it cannot be read) and the sources the agent
+   * found and keeps by itself (ADR-061), active first.
+   */
+  sources(): {
+    automatic: boolean;
+    file: { path: string; sources: TopicSourceConfig[] } | { path: string; error: string } | null;
+    managed: ManagedSourceRecord[];
+  };
   /** By id or unique prefix; throws `BacklogError` when unknown or ambiguous. */
   get(id: string): CandidateRecord;
   /**
@@ -130,6 +164,14 @@ export interface ResearchServiceOptions {
   logger?: ILogger;
   /** Told the cost of model calls made outside runs, so the scheduler's limits count them. */
   recordUsage?(kind: string, usage: { totalTokens: number; costUsd: number }): void;
+  /** The editorial profile the automatic sources work from (ADR-060). */
+  profile?: ProfileService;
+  /** Wikipedia, discovered feeds and their grounding pages (ADR-061). */
+  autoSources?: AutoSources;
+  /** Where the time of the last gap analysis is kept. */
+  state?: ServerStateStore;
+  /** The sources the agent keeps by itself, for `sources()`. */
+  managedSources?: ManagedSourceStore;
 }
 
 /** The proposal as the brief fields it stands for: the keyword and, as notes, the working title and angle. */
@@ -144,14 +186,10 @@ export function createResearchService(options: ResearchServiceOptions): Research
   const { config, backlog } = options;
   const clock = options.clock ?? (() => new Date());
 
-  /** One proposal for one candidate, with the usage its calls reported. */
-  async function propose(candidate: CandidateRecord): Promise<CandidateRecord> {
-    if (!options.llm) {
-      throw new ResearchError("llm_unavailable", "Enrichment needs a text generation provider");
-    }
+  /** The research model, counting what its calls report. */
+  function meteredLlm(llm: LlmPort) {
     const usage = { calls: 0, totalTokens: 0, costUsd: 0 };
-    let model: string | null = null;
-    const llm = options.llm;
+    const meter = { usage, model: null as string | null };
     const metered: LlmPort = {
       id: llm.id,
       async generate(request) {
@@ -162,10 +200,20 @@ export function createResearchService(options: ResearchServiceOptions): Research
         usage.calls += 1;
         usage.totalTokens += result.usage?.totalTokens ?? 0;
         usage.costUsd += result.usage?.cost ?? 0;
-        model = result.model;
+        meter.model = result.model;
         return result;
       }
     };
+    return { metered, meter };
+  }
+
+  /** One proposal for one candidate, with the usage its calls reported. */
+  async function propose(candidate: CandidateRecord): Promise<CandidateRecord> {
+    if (!options.llm) {
+      throw new ResearchError("llm_unavailable", "Enrichment needs a text generation provider");
+    }
+    const { metered, meter } = meteredLlm(options.llm);
+    const { usage } = meter;
     const idea = await createResearchAgent(metered)
       .run({
         title: candidate.title,
@@ -176,7 +224,7 @@ export function createResearchService(options: ResearchServiceOptions): Research
       .finally(() => options.recordUsage?.("enrichment", usage));
     return backlog.setEnrichment(candidate.id, {
       ...idea,
-      model,
+      model: meter.model,
       generatedAt: clock().toISOString(),
       usage
     });
@@ -235,64 +283,220 @@ export function createResearchService(options: ResearchServiceOptions): Research
     }
   }
 
+  /** Scores collected candidates; those repeating a covered article are returned apart. */
+  async function score(
+    candidates: TopicCandidate[],
+    sources: TopicSourceConfig[],
+    profile: EditorialProfile | undefined,
+    now: Date,
+    covered: ReturnType<TopicBacklogStore["listCovered"]>
+  ) {
+    const semanticMatches = await matchByMeaning(candidates);
+    const excluded = parseSubjects(config.OPENBLOG_EXCLUDED_SUBJECTS);
+    const skipped: CollectOutcome["skipped"] = [];
+    const inputs = [];
+    for (const candidate of candidates) {
+      const settings = sources.find((source) => source.name === candidate.source);
+      const subject = candidate.subject
+        ? profile?.subjects.find((entry) => entry.name === candidate.subject)
+        : undefined;
+      const match = semanticMatches.get(urlKey(candidate.url) ?? "");
+      const result = scoreCandidate(candidate, {
+        now,
+        covered,
+        // An automatic candidate earns its subject's keywords; the excluded subjects cost points.
+        include: settings?.include ?? subject?.keywords,
+        exclude: settings?.exclude ?? (subject ? excluded : undefined),
+        ...(match && options.semantic
+          ? {
+              semantic: {
+                title: match.title ?? match.workflowId,
+                similarity: match.score,
+                threshold: options.semantic.threshold
+              }
+            }
+          : {})
+      });
+      const key = urlKey(candidate.url);
+      if (result.covered) {
+        skipped.push({ title: candidate.title, url: candidate.url, coveredBy: result.covered.by });
+      } else if (key) {
+        inputs.push({
+          title: candidate.title,
+          url: candidate.url,
+          urlKey: key,
+          source: candidate.source,
+          summary: candidate.summary,
+          publishedAt: candidate.publishedAt,
+          score: result.score,
+          breakdown: result.breakdown,
+          motivation: result.motivation,
+          ...(candidate.subject ? { subject: candidate.subject } : {})
+        });
+      }
+    }
+    return { inputs, skipped };
+  }
+
+  /**
+   * When fewer than `OPENBLOG_RESEARCH_MIN_FRESH` candidates are `new`, at most once a day, asks the
+   * model for subtopics of the profile the blog has not covered, keeps those that are not close to
+   * an article (words and meaning) and have a Wikipedia page to ground them, and stores them.
+   */
+  async function gapAnalysis(
+    profile: EditorialProfile,
+    excluded: string[],
+    sources: TopicSourceConfig[]
+  ) {
+    const minFresh = config.OPENBLOG_RESEARCH_MIN_FRESH;
+    if (!options.llm || !options.state || !options.autoSources || minFresh === 0) return undefined;
+    const fresh = backlog.list({ status: "new", limit: 500 }).length;
+    if (fresh >= minFresh) return undefined;
+    const now = clock();
+    const last = options.state.get<string>(GAP_KEY);
+    if (last && now.getTime() - Date.parse(last) < GAP_INTERVAL_MS) return undefined;
+    options.state.set(GAP_KEY, now.toISOString(), now);
+
+    const covered = [
+      ...backlog.listCovered().map((article) => article.title ?? article.topic),
+      ...(["accepted", "used", "new"] as const).flatMap((status) =>
+        backlog.list({ status, limit: 50 }).map((candidate) => candidate.title)
+      )
+    ];
+    const { metered, meter } = meteredLlm(options.llm);
+    let topics;
+    try {
+      topics = await createGapAgent(metered).run({
+        profile,
+        excluded,
+        language: config.OPENBLOG_CONTENT_LANGUAGE,
+        covered: [...new Set(covered)].slice(0, 80),
+        count: Math.min(8, Math.max(3, minFresh - fresh))
+      });
+    } catch (error) {
+      options.logger?.warn("Gap analysis failed", {
+        error: error instanceof Error ? error.message : String(error)
+      });
+      return {
+        proposed: 0,
+        kept: 0,
+        skipped: [{ title: "", reason: error instanceof Error ? error.message : String(error) }],
+        created: []
+      };
+    } finally {
+      options.recordUsage?.("gap", meter.usage);
+    }
+
+    const skipped: Array<{ title: string; reason: string }> = [];
+    let close = new Map<string, SemanticMatch>();
+    if (options.semantic) {
+      try {
+        close = await options.semantic.matchTopics(
+          topics.map((topic) => ({ key: `gap:${topic.title}`, text: topic.title }))
+        );
+      } catch (error) {
+        options.logger?.warn("Gap proposals compared by words only: embeddings unavailable", {
+          error: error instanceof Error ? error.message : String(error)
+        });
+      }
+    }
+    const found: TopicCandidate[] = [];
+    for (const topic of topics) {
+      const repeated = covered.find((title) => tokenOverlap(topic.title, title) >= GAP_OVERLAP);
+      if (repeated) {
+        skipped.push({ title: topic.title, reason: `repeats "${repeated}"` });
+        continue;
+      }
+      const match = close.get(`gap:${topic.title}`);
+      if (match && options.semantic && match.score >= options.semantic.threshold) {
+        skipped.push({
+          title: topic.title,
+          reason: `close in meaning to "${match.title ?? match.workflowId}"`
+        });
+        continue;
+      }
+      // A page already in the backlog is that candidate's identity: another one grounds it.
+      const page = await options.autoSources.groundingPage(topic.title, (url) => {
+        const key = urlKey(url);
+        return !key || backlog.hasUrlKey(key) || found.some((entry) => entry.url === url);
+      });
+      if (!page) {
+        skipped.push({ title: topic.title, reason: "no free Wikipedia page to ground it" });
+        continue;
+      }
+      found.push({
+        title: topic.title,
+        url: page.url,
+        summary: topic.reason,
+        source: "Gap analysis",
+        weight: GAP_WEIGHT,
+        subject: topic.subject
+      });
+    }
+    const scored = await score(found, sources, profile, now, backlog.listCovered());
+    const stored = backlog.upsertCollected(scored.inputs, {
+      now,
+      autoAcceptMinScore: config.OPENBLOG_RESEARCH_AUTO_ACCEPT_MIN_SCORE
+    });
+    options.logger?.info("Gap analysis done", {
+      proposed: topics.length,
+      kept: stored.created.length
+    });
+    return {
+      proposed: topics.length,
+      kept: stored.created.length,
+      skipped,
+      created: stored.created
+    };
+  }
+
   return {
     async collect(): Promise<CollectOutcome> {
-      if (!config.OPENBLOG_RESEARCH_SOURCES_FILE) {
+      const subjects = parseSubjects(config.OPENBLOG_SUBJECTS);
+      const automatic =
+        config.OPENBLOG_RESEARCH_AUTO_SOURCES && subjects.length > 0 && options.autoSources;
+      if (!config.OPENBLOG_RESEARCH_SOURCES_FILE && !automatic) {
         throw new ResearchError(
           "sources_not_configured",
-          "OPENBLOG_RESEARCH_SOURCES_FILE is not set; it lists the feeds and sitemaps"
+          "Name the blog's subjects (OPENBLOG_SUBJECTS) or set OPENBLOG_RESEARCH_SOURCES_FILE"
         );
       }
-      const sources = loadResearchSources(config.OPENBLOG_RESEARCH_SOURCES_FILE);
+      const sources = config.OPENBLOG_RESEARCH_SOURCES_FILE
+        ? loadResearchSources(config.OPENBLOG_RESEARCH_SOURCES_FILE)
+        : [];
       const fetcher = options.fetcher ?? createContentFetcherFromConfig(config);
-      const collection = await collectTopicCandidates(sources, fetcher);
+      const fromFile = await collectTopicCandidates(sources, fetcher);
+
+      const excluded = parseSubjects(config.OPENBLOG_EXCLUDED_SUBJECTS);
+      const profile = automatic ? ((await options.profile?.ensure()) ?? null) : null;
+      const fromAuto =
+        automatic && profile
+          ? await automatic.collect(profile.profile, excluded)
+          : { candidates: [], reports: [], added: [], dropped: [] };
+      const collection = {
+        candidates: mergeCandidates([...fromFile.candidates, ...fromAuto.candidates]),
+        sources: [...fromFile.sources, ...fromAuto.reports]
+      };
+      if (automatic && !profile) {
+        collection.sources.push({
+          name: "Automatic sources",
+          type: "wikipedia",
+          url: "",
+          status: "failed",
+          count: 0,
+          error: {
+            code: "profile_unavailable",
+            message: "The editorial profile is not built yet; it is retried at a later collection"
+          },
+          warnings: []
+        });
+      }
 
       const now = clock();
       const covered = backlog.listCovered();
-      const semanticMatches = await matchByMeaning(collection.candidates);
-      const skipped: CollectOutcome["skipped"] = [];
-      const scored = [];
-      for (const candidate of collection.candidates) {
-        const settings = sources.find((source) => source.name === candidate.source);
-        const match = semanticMatches.get(urlKey(candidate.url) ?? "");
-        const result = scoreCandidate(candidate, {
-          now,
-          covered,
-          include: settings?.include,
-          exclude: settings?.exclude,
-          ...(match && options.semantic
-            ? {
-                semantic: {
-                  title: match.title ?? match.workflowId,
-                  similarity: match.score,
-                  threshold: options.semantic.threshold
-                }
-              }
-            : {})
-        });
-        const key = urlKey(candidate.url);
-        if (result.covered) {
-          skipped.push({
-            title: candidate.title,
-            url: candidate.url,
-            coveredBy: result.covered.by
-          });
-        } else if (key) {
-          scored.push({
-            title: candidate.title,
-            url: candidate.url,
-            urlKey: key,
-            source: candidate.source,
-            summary: candidate.summary,
-            publishedAt: candidate.publishedAt,
-            score: result.score,
-            breakdown: result.breakdown,
-            motivation: result.motivation
-          });
-        }
-      }
-
-      const stored = backlog.upsertCollected(scored, {
+      const scored = await score(collection.candidates, sources, profile?.profile, now, covered);
+      const skipped = scored.skipped;
+      const stored = backlog.upsertCollected(scored.inputs, {
         now,
         autoAcceptMinScore: config.OPENBLOG_RESEARCH_AUTO_ACCEPT_MIN_SCORE
       });
@@ -316,10 +520,33 @@ export function createResearchService(options: ResearchServiceOptions): Research
         }
       }
 
+      let gap: Awaited<ReturnType<typeof gapAnalysis>>;
+      if (automatic && profile) {
+        gap = await gapAnalysis(profile.profile, excluded, sources);
+        if (gap?.created) {
+          stored.created.push(...gap.created);
+          candidates.push(
+            ...gap.created.map((record) => ({ ...record, outcome: "created" as const }))
+          );
+          candidates.sort((a, b) => b.score - a.score);
+        }
+      }
+
       return {
         sources: collection.sources,
         candidates,
         ...(enrichment ? { enrichment } : {}),
+        ...(automatic
+          ? {
+              automatic: {
+                feedsAdded: fromAuto.added,
+                feedsDropped: fromAuto.dropped,
+                ...(gap
+                  ? { gap: { proposed: gap.proposed, kept: gap.kept, skipped: gap.skipped } }
+                  : {})
+              }
+            }
+          : {}),
         skipped,
         counts: {
           created: stored.created.length,
@@ -334,6 +561,28 @@ export function createResearchService(options: ResearchServiceOptions): Research
     },
 
     list: (filter) => backlog.list(filter),
+
+    sources() {
+      const path = config.OPENBLOG_RESEARCH_SOURCES_FILE;
+      let file: ReturnType<ResearchService["sources"]>["file"] = null;
+      if (path) {
+        try {
+          file = { path, sources: loadResearchSources(path) };
+        } catch (error) {
+          file = { path, error: error instanceof Error ? error.message : String(error) };
+        }
+      }
+      const order = { active: 0, dropped: 1, rejected: 2 } as const;
+      return {
+        automatic:
+          config.OPENBLOG_RESEARCH_AUTO_SOURCES &&
+          parseSubjects(config.OPENBLOG_SUBJECTS).length > 0,
+        file,
+        managed: (options.managedSources?.list() ?? []).sort(
+          (a, b) => order[a.status] - order[b.status]
+        )
+      };
+    },
     get: (id) => backlog.get(id),
 
     async enrich(id) {
