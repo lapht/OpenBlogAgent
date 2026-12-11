@@ -36,3 +36,9 @@ export {
   type PublishedArticle,
   type RelatedQuery
 } from "./links/related";
+export {
+  checkProfile,
+  createProfileAgent,
+  type ProfileAgent,
+  type ProfileAgentInput
+} from "./profile/agent";

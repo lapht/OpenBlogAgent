@@ -39,6 +39,33 @@ export type TrialJob =
   | { status: "running"; topic: string; startedAt: string }
   | { status: "done"; topic: string; startedAt: string; result: TrialResult };
 
+export interface ProfileSubject {
+  name: string;
+  subtopics: string[];
+  keywords: string[];
+  questions: string[];
+  angles: string[];
+}
+
+export interface ProfileRecord {
+  version: number;
+  profile: { subjects: ProfileSubject[]; audience: string; tone: string; styleHints: string[] };
+  model: string | null;
+  usage: { totalTokens: number; costUsd: number };
+  reason: string;
+  createdAt: string;
+}
+
+/** `GET /profile`: the editorial profile and whether it matches the settings (ADR-060). */
+export interface ProfilePayload {
+  state: "current" | "no_subjects" | "missing" | "settings_changed" | "expired";
+  subjects: string[];
+  excluded: string[];
+  language: string;
+  lastFailure: { at: string; error: string } | null;
+  profile: ProfileRecord | null;
+}
+
 export interface Overview {
   setupCompleted: boolean;
   autopilot: {
@@ -418,6 +445,8 @@ export function createApiClient(options: ApiClientOptions) {
       request<{ jobId: string; topic: string }>("POST", "/setup/trial", topic ? { topic } : {}),
     trial: (jobId: string) => request<TrialJob>("GET", `/setup/trial/${id(jobId)}`),
     overview: () => request<Overview>("GET", "/overview"),
+    profile: () => request<ProfilePayload>("GET", "/profile"),
+    regenerateProfile: () => request<{ profile: ProfileRecord }>("POST", "/profile/regenerate"),
     listRuns: (limit = 50) =>
       request<{ runs: RunSummary[] }>("GET", `/runs?limit=${limit}`).then((result) => result.runs),
     getRun: (workflowId: string) => request<RunDetails>("GET", `/runs/${id(workflowId)}`),

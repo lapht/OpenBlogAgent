@@ -232,7 +232,8 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
   OPENBLOG_MODEL_SEO: "Model of the SEO agent",
   OPENBLOG_MODEL_CLASSIFICATION: "Model of the classification step",
   OPENBLOG_MODEL_REVIEW: "Model of the optional editorial review",
-  OPENBLOG_MODEL_RESEARCH: "Model that proposes angles for topic candidates (topics enrich)",
+  OPENBLOG_MODEL_RESEARCH:
+    "Model that builds the editorial profile and proposes angles for topic candidates",
   OPENBLOG_PUBLICATION_POLICY:
     "draft, publish_after_approval or publish_if_gate_passes; see Publishing",
   OPENBLOG_DEFAULT_PUBLISHER: "markdown, wordpress or ghost; --publisher overrides it per command",

@@ -8,6 +8,7 @@ import {
   type Application,
   type TrialResult
 } from "@openblog/app";
+import { parseSubjects } from "@openblog/types";
 import type { FastifyInstance } from "fastify";
 
 import { ApiError } from "../errors";
@@ -26,11 +27,7 @@ type TrialJob =
   | { status: "done"; topic: string; startedAt: string; result: TrialResult };
 
 /** Subjects as the wizard stores them: one per line or comma. */
-export const subjectsOf = (value: string | undefined): string[] =>
-  (value ?? "")
-    .split(/[\n,]/)
-    .map((subject) => subject.trim())
-    .filter(Boolean);
+export const subjectsOf = (value: string | undefined): string[] => parseSubjects(value);
 
 /**
  * What the setup wizard needs beyond the settings API (ADR-057): model presets with estimated

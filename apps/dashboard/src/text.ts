@@ -175,3 +175,29 @@ export const HOME = {
   none: "No articles yet.",
   wizard: "Open the setup wizard"
 } as const;
+
+/** The blog page: the editorial profile the agent built from the subjects (ADR-060). */
+export const BLOG = {
+  title: "Your blog",
+  intro:
+    "What the agent understood of your blog from its subjects. It uses this to find topics and to write. Change the subjects in Settings; the profile is rebuilt by itself.",
+  state: {
+    current: "Up to date",
+    no_subjects: "No subjects yet: name what the blog is about in Settings.",
+    missing: "Not built yet: it is built at the next check.",
+    settings_changed: "The subjects changed: it is rebuilt at the next check.",
+    expired: "Over a month old: it is refreshed at the next check."
+  } as Record<string, string>,
+  failed: (error: string) => `The last attempt failed: ${error}`,
+  regenerate: "Rebuild now",
+  rebuilt: "Profile rebuilt.",
+  audience: "Readers",
+  tone: "Tone",
+  style: "Style of the published articles",
+  excluded: "Never written about",
+  subtopics: "Subtopics",
+  keywords: "Searches",
+  questions: "Reader questions",
+  angles: "Angles",
+  built: (when: string, version: number) => `Version ${version}, built ${when}`
+} as const;

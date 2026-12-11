@@ -300,6 +300,31 @@ const migrations: Migration[] = [
         FOREIGN KEY (workflow_id) REFERENCES workflows(id) ON DELETE CASCADE
       );
     `);
+  },
+
+  // v17: the editorial profile built from the blog's subjects (ADR-060), one row per version, and
+  // the model calls made outside runs (profile, enrichment), so the monthly cap counts them.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS editorial_profiles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        profile_json TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        model TEXT,
+        total_tokens INTEGER NOT NULL DEFAULT 0,
+        cost_usd REAL NOT NULL DEFAULT 0,
+        reason TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS model_usage (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        total_tokens INTEGER NOT NULL DEFAULT 0,
+        cost_usd REAL NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+    `);
   }
 ];
 

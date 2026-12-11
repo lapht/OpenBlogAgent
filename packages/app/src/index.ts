@@ -39,6 +39,7 @@ import { createContentFetcherFromConfig } from "./fetcher";
 import { loadPromptOverrides } from "./prompts";
 import { createConnectionTester, type ConnectionTester } from "./connections";
 import { createResearchService, type ResearchService } from "./research";
+import { createProfileService, type ProfileService } from "./profile";
 import { createSchedulerService, type SchedulerService } from "./scheduler";
 import { createSettingsService, openSecrets, type SettingsService } from "./settings";
 import { createEmbeddingProvider, createSemanticIndex, type SemanticIndex } from "./semantic";
@@ -114,6 +115,13 @@ export {
   type EnrichOutcome,
   type ResearchService
 } from "./research";
+export {
+  createProfileService,
+  PROFILE_REFRESH_DAYS,
+  type ProfileService,
+  type ProfileState,
+  type ProfileView
+} from "./profile";
 export {
   inWindow,
   type LimitReason,
@@ -194,6 +202,8 @@ export interface Application {
   research?: ResearchService;
   /** `schedule run-once`: the next unit of work, safe to call from cron. Absent without the SQLite store. */
   scheduler?: SchedulerService;
+  /** The editorial profile built from the subjects (ADR-060). Absent without the SQLite store. */
+  profile?: ProfileService;
   /**
    * Semantic duplicate detection (ADR-054). Absent with `OPENBLOG_EMBEDDINGS_PROVIDER=none` or
    * without the SQLite store.
@@ -231,6 +241,7 @@ interface Runtime {
   connections: ConnectionTester;
   research?: ResearchService;
   scheduler?: SchedulerService;
+  profile?: ProfileService;
   semantic?: SemanticIndex;
   info: Application["info"];
 }
@@ -450,6 +461,21 @@ async function buildRuntime(
         fetcher,
         semantic,
         logger,
+        clock: overrides.clock,
+        recordUsage: (kind, usage) =>
+          memoryStore.scheduler.recordModelUsage(kind, usage, overrides.clock?.())
+      })
+    : undefined;
+
+  const profile = memoryStore
+    ? createProfileService({
+        config,
+        store: memoryStore.profiles,
+        backlog: memoryStore.backlog,
+        usage: memoryStore.scheduler,
+        state: memoryStore.serverState,
+        llm,
+        logger,
         clock: overrides.clock
       })
     : undefined;
@@ -458,6 +484,7 @@ async function buildRuntime(
     version,
     config,
     workflow,
+    profile,
     connections: createConnectionTester({
       config,
       providers: createTextProviders(config),
@@ -492,6 +519,7 @@ async function buildRuntime(
               ...overrides.autopilotGuard
             },
             research,
+            profile,
             workflow,
             memory,
             logger,
@@ -689,6 +717,9 @@ export async function createApplication(
     },
     get scheduler() {
       return current.scheduler;
+    },
+    get profile() {
+      return current.profile;
     },
     get semantic() {
       return current.semantic;
