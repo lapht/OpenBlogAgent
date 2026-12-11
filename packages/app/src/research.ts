@@ -128,7 +128,7 @@ export interface ResearchService {
    */
   accept(
     id: string,
-    decision: { by: string; brief?: unknown; useEnrichment?: boolean }
+    decision: { by: string; brief?: unknown; useEnrichment?: boolean; note?: string }
   ): CandidateRecord;
   /** Asks the model for an angle, working title, keyword and motivation. Replaces an earlier proposal. */
   enrich(id: string): Promise<CandidateRecord>;
@@ -622,7 +622,12 @@ export function createResearchService(options: ResearchServiceOptions): Research
         }
         brief = parsed.data;
       }
-      return backlog.accept(id, { by: decision.by, brief, now: clock() });
+      return backlog.accept(id, {
+        by: decision.by,
+        brief,
+        ...(decision.note ? { note: decision.note } : {}),
+        now: clock()
+      });
     },
 
     drop: (id, decision) => backlog.drop(id, { ...decision, now: clock() }),

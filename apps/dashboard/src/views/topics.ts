@@ -345,6 +345,7 @@ function candidateCard(
           )
         )
       : null,
+    candidate.subject ? h("p", { class: "muted" }, `Subject: ${candidate.subject}`) : null,
     briefSummary ? h("p", { class: "muted brief-line" }, `Brief: ${briefSummary}`) : null,
     candidate.decidedBy
       ? h(

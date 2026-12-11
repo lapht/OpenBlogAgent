@@ -307,6 +307,8 @@ export const envSchema = z.object({
   OPENBLOG_AUTOPILOT: envBoolean(false),
   /** With the autopilot: automatic revisions of an article that fails the checks before it is discarded. */
   OPENBLOG_AUTOPILOT_MAX_REVISIONS: z.coerce.number().int().min(0).max(5).default(2),
+  /** With the autopilot: articles in a row on one subject before another subject must come next (ADR-062; 0: no limit). */
+  OPENBLOG_SELECTION_MAX_SAME_SUBJECT: z.coerce.number().int().min(0).max(10).default(2),
   /** With the autopilot: consecutive failed runs after which it pauses itself until a probe succeeds (ADR-059). */
   OPENBLOG_AUTOPILOT_PAUSE_AFTER_FAILURES: z.coerce.number().int().min(1).max(20).default(3),
   /** Minutes between two calls of the server's scheduler. */

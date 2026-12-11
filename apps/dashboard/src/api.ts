@@ -246,6 +246,8 @@ export interface Candidate {
   status: CandidateStatus;
   brief: Record<string, unknown> | null;
   decidedBy: string | null;
+  /** The profile subject it was found for (automatic sources). */
+  subject?: string | null;
   decisionNote: string | null;
   decidedAt: string | null;
   workflowId: string | null;

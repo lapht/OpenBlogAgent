@@ -226,22 +226,23 @@ Without a webhook nothing is sent. See Notifications in `docs/operations.md` and
 
 Used by `openblog schedule run-once` (see Scheduling in `docs/operations.md`, ADR-042). The server runs the same call by itself every `OPENBLOG_SCHEDULE_INTERVAL_MINUTES` once `OPENBLOG_SCHEDULER_ENABLED` is on (ADR-055): no cron and no second container. It reads the active settings at every tick, so turning it on from the dashboard (or the setup wizard) takes effect without a restart; until then the log says `Scheduler waiting`. The lock keeps it from overlapping a `run-once` started elsewhere.
 
-| Variable                                  | Default      | Purpose                                                                                                       |
-| ----------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------- |
-| `OPENBLOG_SCHEDULE_MAX_RUNS_PER_DAY`      | none         | No run is started when this many runs were created in the last 24 hours (every run counts, manual ones too)   |
-| `OPENBLOG_SCHEDULE_MAX_COST_PER_DAY`      | none         | No run is started when the steps finished in the last 24 hours cost this many USD, from the stored usage      |
-| `OPENBLOG_SCHEDULE_ALLOWED_WINDOW`        | none         | Local time window `HH:MM-HH:MM` (it may cross midnight, e.g. `22:00-06:00`) in which a run may be started     |
-| `OPENBLOG_SCHEDULE_LOCK_TTL_MINUTES`      | `120`        | After this long the lock of a `run-once` whose process died is taken over; keep it above the longest run      |
-| `OPENBLOG_SCHEDULER_ENABLED`              | `false`      | The server runs `schedule run-once` (with collection when sources are configured) by itself every interval    |
-| `OPENBLOG_AUTOPILOT`                      | `false`      | Unattended mode: picks candidates, revises, resumes and discards runs so nothing waits for a person (ADR-058) |
-| `OPENBLOG_AUTOPILOT_MAX_REVISIONS`        | `2`          | Automatic revisions of an article that fails the checks before the autopilot discards it (0-5)                |
-| `OPENBLOG_AUTOPILOT_PAUSE_AFTER_FAILURES` | `3`          | Consecutive failed runs after which the autopilot pauses itself until a probe succeeds (ADR-059)              |
-| `OPENBLOG_SCHEDULE_INTERVAL_MINUTES`      | `60`         | Minutes between two scheduler calls of the server (at least 5)                                                |
-| `OPENBLOG_POSTS_PER_WEEK`                 | none         | Articles the scheduler starts per rolling 7 days at most                                                      |
-| `OPENBLOG_PUBLISH_DAYS`                   | none         | Days it starts an article on (`mon,tue,wed,thu,fri,sat,sun`), one per day                                     |
-| `OPENBLOG_PUBLISH_TIME`                   | none         | Time of day (`HH:MM`) from which a publishing day's article is started                                        |
-| `OPENBLOG_TIMEZONE`                       | the server's | IANA time zone of the days, the time and the month (`Europe/Rome`); the wizard takes the browser's            |
-| `OPENBLOG_MAX_COST_PER_MONTH`             | none         | No article is started once the steps of the calendar month cost this many USD                                 |
+| Variable                                  | Default      | Purpose                                                                                                             |
+| ----------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `OPENBLOG_SCHEDULE_MAX_RUNS_PER_DAY`      | none         | No run is started when this many runs were created in the last 24 hours (every run counts, manual ones too)         |
+| `OPENBLOG_SCHEDULE_MAX_COST_PER_DAY`      | none         | No run is started when the steps finished in the last 24 hours cost this many USD, from the stored usage            |
+| `OPENBLOG_SCHEDULE_ALLOWED_WINDOW`        | none         | Local time window `HH:MM-HH:MM` (it may cross midnight, e.g. `22:00-06:00`) in which a run may be started           |
+| `OPENBLOG_SCHEDULE_LOCK_TTL_MINUTES`      | `120`        | After this long the lock of a `run-once` whose process died is taken over; keep it above the longest run            |
+| `OPENBLOG_SCHEDULER_ENABLED`              | `false`      | The server runs `schedule run-once` (with collection when sources are configured) by itself every interval          |
+| `OPENBLOG_AUTOPILOT`                      | `false`      | Unattended mode: picks candidates, revises, resumes and discards runs so nothing waits for a person (ADR-058)       |
+| `OPENBLOG_AUTOPILOT_MAX_REVISIONS`        | `2`          | Automatic revisions of an article that fails the checks before the autopilot discards it (0-5)                      |
+| `OPENBLOG_AUTOPILOT_PAUSE_AFTER_FAILURES` | `3`          | Consecutive failed runs after which the autopilot pauses itself until a probe succeeds (ADR-059)                    |
+| `OPENBLOG_SELECTION_MAX_SAME_SUBJECT`     | `2`          | With the autopilot, articles in a row on one subject before another subject must come next (`0`: no limit; ADR-062) |
+| `OPENBLOG_SCHEDULE_INTERVAL_MINUTES`      | `60`         | Minutes between two scheduler calls of the server (at least 5)                                                      |
+| `OPENBLOG_POSTS_PER_WEEK`                 | none         | Articles the scheduler starts per rolling 7 days at most                                                            |
+| `OPENBLOG_PUBLISH_DAYS`                   | none         | Days it starts an article on (`mon,tue,wed,thu,fri,sat,sun`), one per day                                           |
+| `OPENBLOG_PUBLISH_TIME`                   | none         | Time of day (`HH:MM`) from which a publishing day's article is started                                              |
+| `OPENBLOG_TIMEZONE`                       | the server's | IANA time zone of the days, the time and the month (`Europe/Rome`); the wizard takes the browser's                  |
+| `OPENBLOG_MAX_COST_PER_MONTH`             | none         | No article is started once the steps of the calendar month cost this many USD                                       |
 
 The weekly rhythm (ADR-057): with publishing days, a call starts at most one article per day, from the publishing time, and `OPENBLOG_POSTS_PER_WEEK` caps a rolling week; the monthly cap is counted from the first day of the month in the schedule's time zone. These waits are the normal shape of a schedule: they are recorded (`not_publishing_day`, `before_publish_time`, `already_ran_today`, `max_posts_per_week`) but not notified; `max_cost_per_month` is notified like the daily limits. `GET /schedule/status` and the status page show the month's spending and the next slot.
 

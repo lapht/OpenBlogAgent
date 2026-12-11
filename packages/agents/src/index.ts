@@ -50,3 +50,10 @@ export {
   type GapAgentInput,
   type GapTopic
 } from "./gap/agent";
+export {
+  createSelectionAgent,
+  selectionJudgmentsSchema,
+  type SelectionAgent,
+  type SelectionAgentInput,
+  type TopicJudgment
+} from "./selection/agent";

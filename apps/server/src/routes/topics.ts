@@ -63,6 +63,12 @@ const candidate = {
         "The model's proposal (angle, workingTitle, targetKeyword, motivation); informative, the score ignores it.",
       additionalProperties: true
     },
+    judgment: {
+      type: ["object", "null"],
+      description:
+        "The model's judgment when the autopilot shortlisted it (relevance, timeliness, value, risk 0-10, reason; ADR-062).",
+      additionalProperties: true
+    },
     subject: {
       ...nullableString,
       description: "The subject of the editorial profile it was found for (automatic sources)."
