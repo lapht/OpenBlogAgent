@@ -13,6 +13,7 @@ import { locateDashboard, registerDashboard } from "./plugins/dashboard";
 import { registerErrorHandler } from "./plugins/error-handler";
 import { registerHostAllowlist, registerSecurityHeaders } from "./plugins/local-first";
 import { registerHealthRoute } from "./routes/health";
+import { registerProfileRoutes } from "./routes/profile";
 import { registerRunRoutes } from "./routes/runs";
 import { registerSecretRoutes } from "./routes/secrets";
 import { registerSettingsRoutes } from "./routes/settings";
@@ -131,6 +132,9 @@ export const buildServer = async (options?: BuildServerOptions): Promise<Fastify
     );
     await app.register(async (scope) =>
       registerSecretRoutes(scope, { application, apiKey: options?.apiKey })
+    );
+    await app.register(async (scope) =>
+      registerProfileRoutes(scope, { application, apiKey: options?.apiKey })
     );
     await app.register(async (scope) =>
       registerSettingsRoutes(scope, { application, apiKey: options?.apiKey })

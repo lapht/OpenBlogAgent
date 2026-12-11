@@ -82,7 +82,7 @@ export class SchedulerStore {
     this.db.prepare("DELETE FROM scheduler_locks WHERE name = ? AND owner = ?").run(name, owner);
   }
 
-  /** Runs created and cost incurred since `since`, from the stored runs and steps. */
+  /** Runs created and cost incurred since `since`: the steps of runs and the model calls outside them. */
   usageSince(since: Date): UsageSince {
     const cutoff = since.toISOString();
     const runs = this.db
@@ -91,7 +91,27 @@ export class SchedulerStore {
     const cost = this.db
       .prepare("SELECT SUM(cost_usd) AS cost FROM workflow_steps WHERE completed_at >= ?")
       .get(cutoff) as { cost: number | null };
-    return { runs: runs.count, costUsd: cost.cost ?? 0 };
+    const outside = this.db
+      .prepare("SELECT SUM(cost_usd) AS cost FROM model_usage WHERE created_at >= ?")
+      .get(cutoff) as { cost: number | null };
+    return { runs: runs.count, costUsd: (cost.cost ?? 0) + (outside.cost ?? 0) };
+  }
+
+  /**
+   * Records model calls made outside a run (the editorial profile, enrichment, topic selection),
+   * so the daily and monthly limits count them too.
+   */
+  recordModelUsage(
+    kind: string,
+    usage: { totalTokens: number; costUsd: number },
+    now: Date = new Date()
+  ): void {
+    if (usage.totalTokens === 0 && usage.costUsd === 0) return;
+    this.db
+      .prepare(
+        "INSERT INTO model_usage (kind, total_tokens, cost_usd, created_at) VALUES (?, ?, ?, ?)"
+      )
+      .run(kind, usage.totalTokens, usage.costUsd, now.toISOString());
   }
 
   /** Scheduler calls that started a run since `since` (the weekly and daily rhythm). */

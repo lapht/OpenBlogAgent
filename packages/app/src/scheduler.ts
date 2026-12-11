@@ -20,6 +20,7 @@ import {
   type AutopilotPause,
   type RevertedPost
 } from "./autopilot-guard";
+import type { ProfileService } from "./profile";
 import type { CollectOutcome, ResearchService } from "./research";
 
 const LOCK_NAME = "schedule-run-once";
@@ -164,6 +165,8 @@ export interface SchedulerServiceOptions {
   config: EnvSchema;
   store: SchedulerStore;
   research: ResearchService;
+  /** The editorial profile, kept current before each collection (ADR-060). */
+  profile?: ProfileService;
   workflow: ArticleGenerationWorkflow;
   memory?: MemoryPort;
   logger: ILogger;
@@ -452,6 +455,8 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
       if (recovered.length > 0) {
         logger.info("Recovered stale runs", { count: recovered.length, workflowIds: recovered });
       }
+      // Rebuilt when the subjects changed or it expired; a failure keeps the old one (never throws).
+      const profile = await options.profile?.ensure();
       const collected = collect ? (await research.collect()).counts : undefined;
       const common: Common = { recovered, ...(collected ? { collected } : {}) };
 
@@ -510,6 +515,9 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
         if (!candidate) break;
 
         const brief = articleBriefSchema.safeParse({
+          // The profile's audience and tone when the settings name none (ADR-060).
+          ...(profile && !config.OPENBLOG_AUDIENCE ? { audience: profile.profile.audience } : {}),
+          ...(profile && !config.OPENBLOG_TONE ? { tone: profile.profile.tone } : {}),
           ...candidate.brief,
           topic: candidate.title,
           // The page the candidate was found on grounds the article unless the brief names others.

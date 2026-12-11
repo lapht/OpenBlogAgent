@@ -134,6 +134,7 @@ pre {
 
 nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -964,4 +965,18 @@ button.link {
 
 .trial {
   margin: 12px 0;
+}
+
+/* The blog page: the editorial profile (ADR-060). */
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0 1.5rem;
+}
+.profile-grid h4 {
+  margin: 0.75rem 0 0.25rem;
+}
+.profile-grid ul {
+  margin: 0;
+  padding-left: 1.1rem;
 }

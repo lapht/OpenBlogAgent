@@ -2,6 +2,7 @@ import { createApiClient } from "./api.js";
 import { errorMessage, type ViewContext } from "./context.js";
 import { h, replaceChildren } from "./dom.js";
 import { parseRoute, type BrowserStorage } from "./state.js";
+import { renderBlog } from "./views/blog.js";
 import { renderHome } from "./views/home.js";
 import { renderNewRun } from "./views/new-run.js";
 import { renderRun } from "./views/run.js";
@@ -124,6 +125,9 @@ async function render(): Promise<void> {
       break;
     case "settings":
       renderSettings(main, context);
+      break;
+    case "blog":
+      renderBlog(main, context);
       break;
     default:
       replaceChildren(

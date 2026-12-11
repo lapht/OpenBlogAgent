@@ -128,6 +128,8 @@ export interface ResearchServiceOptions {
   /** Compares candidates with the stored articles by meaning too (ADR-054). */
   semantic?: SemanticIndex;
   logger?: ILogger;
+  /** Told the cost of model calls made outside runs, so the scheduler's limits count them. */
+  recordUsage?(kind: string, usage: { totalTokens: number; costUsd: number }): void;
 }
 
 /** The proposal as the brief fields it stands for: the keyword and, as notes, the working title and angle. */
@@ -164,12 +166,14 @@ export function createResearchService(options: ResearchServiceOptions): Research
         return result;
       }
     };
-    const idea = await createResearchAgent(metered).run({
-      title: candidate.title,
-      summary: candidate.summary ?? undefined,
-      source: candidate.source,
-      language: config.OPENBLOG_CONTENT_LANGUAGE
-    });
+    const idea = await createResearchAgent(metered)
+      .run({
+        title: candidate.title,
+        summary: candidate.summary ?? undefined,
+        source: candidate.source,
+        language: config.OPENBLOG_CONTENT_LANGUAGE
+      })
+      .finally(() => options.recordUsage?.("enrichment", usage));
     return backlog.setEnrichment(candidate.id, {
       ...idea,
       model,

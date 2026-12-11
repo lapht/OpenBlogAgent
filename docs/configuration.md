@@ -91,15 +91,15 @@ These services rarely report a cost, so the run budget counts tokens (`OPENBLOG_
 
 Each step can use its own model, for example a cheap one for classification and a stronger one for the writer. A variable left unset means the provider's default model (`OPENROUTER_MODEL`, or `OLLAMA_MODEL`), so nothing changes without them. The writer's variable also applies to its regenerations. Usage and the run budget stay shared by all steps.
 
-| Variable                        | Default | Purpose                                                           |
-| ------------------------------- | ------- | ----------------------------------------------------------------- |
-| `OPENBLOG_MODEL_PLANNER`        | none    | Model of the planner (outline)                                    |
-| `OPENBLOG_MODEL_WRITER`         | none    | Model of the writer                                               |
-| `OPENBLOG_MODEL_EDITOR`         | none    | Model of the editor                                               |
-| `OPENBLOG_MODEL_SEO`            | none    | Model of the SEO agent                                            |
-| `OPENBLOG_MODEL_CLASSIFICATION` | none    | Model of the classification step                                  |
-| `OPENBLOG_MODEL_REVIEW`         | none    | Model of the optional editorial review                            |
-| `OPENBLOG_MODEL_RESEARCH`       | none    | Model that proposes angles for topic candidates (`topics enrich`) |
+| Variable                        | Default | Purpose                                                                          |
+| ------------------------------- | ------- | -------------------------------------------------------------------------------- |
+| `OPENBLOG_MODEL_PLANNER`        | none    | Model of the planner (outline)                                                   |
+| `OPENBLOG_MODEL_WRITER`         | none    | Model of the writer                                                              |
+| `OPENBLOG_MODEL_EDITOR`         | none    | Model of the editor                                                              |
+| `OPENBLOG_MODEL_SEO`            | none    | Model of the SEO agent                                                           |
+| `OPENBLOG_MODEL_CLASSIFICATION` | none    | Model of the classification step                                                 |
+| `OPENBLOG_MODEL_REVIEW`         | none    | Model of the optional editorial review                                           |
+| `OPENBLOG_MODEL_RESEARCH`       | none    | Model that builds the editorial profile and proposes angles for topic candidates |
 
 The values are OpenRouter model ids (`vendor/model`). When OpenRouter is not configured and Ollama is the provider, they are sent to Ollama as its model names. When a provider is only the fallback for a failed call, the per-step value is **not** sent: it uses its own model (`OLLAMA_MODEL`, `OPENAI_COMPATIBLE_MODEL`, `OPENROUTER_MODEL`), because a model id of one service means nothing to the next. With `OPENBLOG_PROVIDERS` starting with `openai-compatible`, write the per-step values as that service's model names. The model the provider reports for each step execution is stored (`workflow_steps.model`) and shown by `list --json` (`models`, the latest model of each step) and `GET /runs/{id}` (`model` per step, plus `models`).
 
@@ -135,7 +135,7 @@ The values are OpenRouter model ids (`vendor/model`). When OpenRouter is not con
 
 ## Your blog
 
-Set by the setup wizard (ADR-057); also on the Settings page.
+Set by the setup wizard (ADR-057); also on the Settings page. From them the model builds the editorial profile (ADR-060): subtopics, search keywords, reader questions and angles per subject, in the blog's language. It is rebuilt when any of these settings or the language change, and refreshed every 30 days; the dashboard's Blog page shows it. Without an audience or a tone, the profile's are used for the articles the scheduler starts.
 
 | Variable                     | Default | Purpose                                                                                 |
 | ---------------------------- | ------- | --------------------------------------------------------------------------------------- |
