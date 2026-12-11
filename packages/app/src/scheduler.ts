@@ -14,6 +14,12 @@ import type {
 import { articleBriefSchema, formatBriefIssues } from "@openblog/types";
 
 import { AUTOPILOT_ACTOR, createAutopilot, type AutopilotEvent } from "./autopilot";
+import {
+  createAutopilotGuard,
+  type AutopilotGuardOptions,
+  type AutopilotPause,
+  type RevertedPost
+} from "./autopilot-guard";
 import type { CollectOutcome, ResearchService } from "./research";
 
 const LOCK_NAME = "schedule-run-once";
@@ -30,7 +36,8 @@ export type LimitReason =
   | "max_runs_per_day"
   | "max_cost_per_day"
   | "max_cost_per_month"
-  | "waiting_for_retry";
+  | "waiting_for_retry"
+  | "autopilot_paused";
 
 /** Reasons that are the normal shape of a schedule, not news: no notification. */
 const ROUTINE_LIMITS: readonly LimitReason[] = [
@@ -39,7 +46,8 @@ const ROUTINE_LIMITS: readonly LimitReason[] = [
   "before_publish_time",
   "already_ran_today",
   "max_posts_per_week",
-  "waiting_for_retry"
+  "waiting_for_retry",
+  "autopilot_paused"
 ];
 
 /** Limits that only pace new articles: the autopilot still finishes the runs it started. */
@@ -133,6 +141,8 @@ export interface SchedulerStatus {
   acceptedWaiting: number;
   /** Spending of the calendar month (in the schedule's time zone) against its cap. */
   month: { costUsd: number; cap: number | null };
+  /** With `OPENBLOG_AUTOPILOT`: its self-protection pause and the posts it took back (ADR-059). */
+  autopilot: { pause: AutopilotPause | null; reverted: RevertedPost[] } | null;
   /** The weekly rhythm and the next time an article may be started (null: at the next call). */
   rhythm: {
     postsPerWeek: number | null;
@@ -159,6 +169,11 @@ export interface SchedulerServiceOptions {
   logger: ILogger;
   /** The runs the autopilot looks after; without it `OPENBLOG_AUTOPILOT` has no effect. */
   autopilotStore?: AutopilotStore;
+  /** What the autopilot's self-protection needs (ADR-059); without it there is none. */
+  guard?: Pick<
+    AutopilotGuardOptions,
+    "state" | "probes" | "fetcher" | "unpublish" | "verifyDelaysMs" | "sleep"
+  >;
   /** Told when a daily limit stops a run; the notifier decides whether it sends that event. */
   notifier?: Notifier;
   /** The clock for the lock, the limits and the window (tests). */
@@ -180,9 +195,22 @@ export function inWindow(window: string, now: Date): boolean {
 export function createSchedulerService(options: SchedulerServiceOptions): SchedulerService {
   const { config, store, research, workflow, memory, logger } = options;
   const clock = options.clock ?? (() => new Date());
+  const guard =
+    config.OPENBLOG_AUTOPILOT && options.autopilotStore && memory && options.guard
+      ? createAutopilotGuard({
+          ...options.guard,
+          memory,
+          logger,
+          notifier: options.notifier,
+          pauseAfterFailures: config.OPENBLOG_AUTOPILOT_PAUSE_AFTER_FAILURES,
+          clock
+        })
+      : undefined;
   const autopilot =
     config.OPENBLOG_AUTOPILOT && options.autopilotStore && memory
       ? createAutopilot({
+          onSettled: guard?.observe,
+          isPaused: guard?.paused,
           workflow,
           store: options.autopilotStore,
           memory,
@@ -355,6 +383,7 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
           insideWindow: window ? inWindow(window, now) : true
         },
         blockedBy: blocked ?? null,
+        autopilot: guard ? guard.status() : null,
         acceptedWaiting: research.list({ status: "accepted", limit: 500 }).length,
         month: {
           costUsd: store.usageSince(zonedClock(now, config.OPENBLOG_TIMEZONE).startOfMonth).costUsd,
@@ -429,6 +458,14 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
       const events: AutopilotEvent[] = [];
       if (autopilot) common.autopilot = events;
 
+      // Paused by its self-protection: probe, and do nothing else until the probe succeeds.
+      const paused = await guard?.checkPause();
+      if (paused) {
+        const detail = `The autopilot paused itself (${paused.reason}): ${paused.detail}`;
+        logger.info("Autopilot paused", { reason: paused.reason });
+        return { ...common, status: "limit_reached", reason: "autopilot_paused", detail };
+      }
+
       const limit = limitHit(clock());
       // The rhythm paces new articles only; the autopilot still finishes what it started.
       if (autopilot && (!limit || RHYTHM_LIMITS.includes(limit.reason))) {
@@ -436,8 +473,14 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
       }
       if (limit) {
         logger.info("Scheduler limit reached", limit);
-        // Waiting for the window or the next publishing day is the normal state, not news.
-        if (!ROUTINE_LIMITS.includes(limit.reason)) {
+        if (guard && limit.reason === "max_cost_per_month") {
+          // Unattended: the cap is the user's to raise, told once a month, not at every call.
+          await guard.capReached(
+            limit.detail,
+            zonedClock(clock(), config.OPENBLOG_TIMEZONE).startOfMonth
+          );
+        } else if (!autopilot && !ROUTINE_LIMITS.includes(limit.reason)) {
+          // Waiting for the window or the next publishing day is the normal state, not news.
           await options.notifier
             ?.notify({
               event: "schedule_limit_reached",
@@ -508,7 +551,9 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
           result: driven.result,
           runStatus: driven.status
         };
-        // A discarded run or a duplicate published nothing: the next candidate takes the slot.
+        // A discarded run or a duplicate published nothing: the next candidate takes the slot,
+        // unless the self-protection just paused the autopilot.
+        if (guard?.paused()) break;
         if (driven.status !== "discarded" && driven.status !== "duplicate") break;
       }
       if (last) return last;

@@ -299,6 +299,8 @@ export const envSchema = z.object({
   OPENBLOG_AUTOPILOT: envBoolean(false),
   /** With the autopilot: automatic revisions of an article that fails the checks before it is discarded. */
   OPENBLOG_AUTOPILOT_MAX_REVISIONS: z.coerce.number().int().min(0).max(5).default(2),
+  /** With the autopilot: consecutive failed runs after which it pauses itself until a probe succeeds (ADR-059). */
+  OPENBLOG_AUTOPILOT_PAUSE_AFTER_FAILURES: z.coerce.number().int().min(1).max(20).default(3),
   /** Minutes between two calls of the server's scheduler. */
   OPENBLOG_SCHEDULE_INTERVAL_MINUTES: z.coerce.number().int().min(5).default(60),
 
@@ -311,10 +313,10 @@ export const envSchema = z.object({
       .refine((value) => /^https?:\/\//i.test(value), "must be an http or https URL")
       .optional()
   ), // secret
-  /** Comma-separated events sent to the webhook: awaiting_approval, needs_review, failed, budget_exceeded, published, duplicate, schedule_limit_reached. */
+  /** Comma-separated events sent to the webhook: awaiting_approval, needs_review, failed, budget_exceeded, published, duplicate, schedule_limit_reached, autopilot_attention. */
   OPENBLOG_NOTIFY_EVENTS: z
     .string()
-    .default("awaiting_approval,needs_review,failed,budget_exceeded")
+    .default("awaiting_approval,needs_review,failed,budget_exceeded,autopilot_attention")
     .transform((value) =>
       value
         .split(",")

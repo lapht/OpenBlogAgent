@@ -5,7 +5,8 @@ export type WordPressErrorCode =
   | "server_error"
   | "network_error"
   | "timeout"
-  | "unexpected_response";
+  | "unexpected_response"
+  | "not_found";
 
 export class WordPressRequestError extends Error {
   constructor(

@@ -7,7 +7,8 @@ export type GhostErrorCode =
   | "server_error"
   | "network_error"
   | "timeout"
-  | "unexpected_response";
+  | "unexpected_response"
+  | "not_found";
 
 export class GhostRequestError extends Error {
   constructor(

@@ -115,6 +115,17 @@ export class DefaultPublisherManager implements IPublisherManager {
     return (await publisher?.findExisting?.(article)) ?? null;
   }
 
+  async unpublish(slug: string, options?: { publisherId?: string }): Promise<{ detail: string }> {
+    const publisher = this.resolvePublisher(
+      { slug } as PublishArticle,
+      options?.publisherId ?? this.config.defaultPublisherId
+    );
+    if (!publisher?.unpublish) {
+      throw new Error(`The publisher ${publisher?.id ?? "(none)"} cannot set a post back to draft`);
+    }
+    return publisher.unpublish(slug);
+  }
+
   private resolvePublisher(
     article: PublishArticle,
     preferredPublisherId?: string

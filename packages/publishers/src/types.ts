@@ -70,6 +70,11 @@ export interface IPublisher {
    * nothing on it. Resolves with what was checked; throws with the reason otherwise. Optional.
    */
   checkConnection?(): Promise<{ detail: string }>;
+  /**
+   * Sets the live post with this slug back to draft (the autopilot's post-publish check, ADR-059).
+   * Resolves with what was done; throws with the reason. Optional: targets without drafts lack it.
+   */
+  unpublish?(slug: string): Promise<{ detail: string }>;
 }
 
 export interface PublisherManagerConfig {
@@ -84,4 +89,6 @@ export interface IPublisherManager {
     article: Pick<PublishArticle, "slug">,
     options?: { publisherId?: string }
   ): Promise<ExistingPost | null>;
+  /** Sets a live post back to draft on the selected publisher; throws when it cannot. */
+  unpublish?(slug: string, options?: { publisherId?: string }): Promise<{ detail: string }>;
 }

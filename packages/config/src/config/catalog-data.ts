@@ -130,6 +130,7 @@ export const SETTING_GROUPS = [
       "OPENBLOG_SCHEDULER_ENABLED",
       "OPENBLOG_AUTOPILOT",
       "OPENBLOG_AUTOPILOT_MAX_REVISIONS",
+      "OPENBLOG_AUTOPILOT_PAUSE_AFTER_FAILURES",
       "OPENBLOG_POSTS_PER_WEEK",
       "OPENBLOG_PUBLISH_DAYS",
       "OPENBLOG_PUBLISH_TIME",
@@ -212,6 +213,8 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
     "Unattended mode: picks candidates, revises, resumes and discards runs so nothing waits for a person",
   OPENBLOG_AUTOPILOT_MAX_REVISIONS:
     "Automatic revisions of an article that fails the checks before the autopilot discards it (0-5)",
+  OPENBLOG_AUTOPILOT_PAUSE_AFTER_FAILURES:
+    "Consecutive failed runs after which the autopilot pauses itself until a probe succeeds",
   OPENBLOG_SCHEDULE_INTERVAL_MINUTES:
     "Minutes between two scheduler calls of the server (at least 5)",
   OPENBLOG_PROVIDERS:
@@ -279,7 +282,7 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
   OPENBLOG_NOTIFY_WEBHOOK_URL:
     "Webhook posted to when a run needs a person. A secret: Slack and Discord put a token in the path; never logged",
   OPENBLOG_NOTIFY_EVENTS:
-    "Comma-separated events that are sent; also published, duplicate and schedule_limit_reached",
+    "Comma-separated events that are sent (autopilot_attention included by default); also published, duplicate and schedule_limit_reached",
   OPENBLOG_NOTIFY_FORMAT:
     'generic JSON, or a slack ({ "text" }) or discord ({ "content" }) message',
   OPENBLOG_NOTIFY_BASE_URL:

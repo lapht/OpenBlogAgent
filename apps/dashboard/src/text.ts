@@ -164,6 +164,10 @@ export const HOME = {
   month: (spent: string, cap: string | null) =>
     cap ? `Spent this month: ${spent} of ${cap}` : `Spent this month: ${spent}`,
   waiting: (detail: string) => `Waiting: ${detail}`,
+  selfPaused: (detail: string, needsUser: boolean) =>
+    needsUser
+      ? `Paused until you fix this: ${detail}`
+      : `Paused by itself: ${detail}. It checks again at every interval and resumes when things work.`,
   problems: "Needs your attention",
   allGood: "Nothing needs your attention.",
   activity: "What the autopilot decided",

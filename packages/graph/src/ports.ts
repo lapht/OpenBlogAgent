@@ -114,7 +114,7 @@ export interface StoredStepSummary {
  * only, ADR-058) a resume of a failed run or a discard with the reason.
  */
 export interface StoredDecision {
-  action: "reject" | "revise" | "resume" | "discard";
+  action: "reject" | "revise" | "resume" | "discard" | "unpublish";
   actor: string;
   note: string;
   createdAt: string;
@@ -270,6 +270,8 @@ export interface MemoryPort {
   rejectWorkflow(params: { workflowId: string; actor: string; note: string }): Promise<void>;
   /** Closes a run the autopilot gave up on as `discarded` (terminal) and records the reason. */
   discardWorkflow?(params: { workflowId: string; actor: string; note: string }): Promise<void>;
+  /** A published run whose post was set back to draft by the autopilot's check (ADR-059). */
+  revertPublication?(params: { workflowId: string; actor: string; note: string }): Promise<void>;
   /** Records that the autopilot resumes a failed or interrupted run. */
   recordResume?(params: { workflowId: string; actor: string; note: string }): Promise<void>;
   /** Records that a reviewer sent the article back to the writer, with their feedback. */

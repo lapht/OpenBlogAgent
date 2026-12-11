@@ -192,6 +192,16 @@ export class ArticleRepository implements IRepositoryContract<ArticleRecord> {
       );
   }
 
+  /** Back to waiting for approval after its live post was set back to draft (ADR-059). */
+  markUnpublished(workflowId: Identifier): void {
+    this.db
+      .prepare(
+        `UPDATE articles SET review_state = 'needs_review', publish_remote_status = 'draft',
+           updated_at = ? WHERE workflow_id = ?`
+      )
+      .run(new Date().toISOString(), workflowId);
+  }
+
   /** Marks the article as rejected by a reviewer. */
   markRejected(workflowId: Identifier): void {
     this.db

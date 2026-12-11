@@ -41,7 +41,20 @@ export type TrialJob =
 
 export interface Overview {
   setupCompleted: boolean;
-  autopilot: { enabled: boolean; unattended: boolean; intervalMinutes: number; policy: string };
+  autopilot: {
+    enabled: boolean;
+    unattended: boolean;
+    intervalMinutes: number;
+    policy: string;
+    /** Paused by its self-protection; it resumes by itself when the probe succeeds. */
+    pause: {
+      reason: string;
+      detail: string;
+      since: string;
+      needsUser: boolean;
+      lastProbeError: string | null;
+    } | null;
+  };
   rhythm: {
     postsPerWeek: number | null;
     publishDays: string[] | null;
@@ -111,7 +124,7 @@ export interface RunStep {
 }
 
 export interface RunDecision {
-  action: "reject" | "revise" | "resume" | "discard";
+  action: "reject" | "revise" | "resume" | "discard" | "unpublish";
   actor: string;
   note: string;
   createdAt: string;
