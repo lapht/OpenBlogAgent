@@ -470,9 +470,11 @@ describe("topic backlog service, CLI and API", () => {
       ).toEqual({ tone: "calm", minWords: 100 });
     });
 
-    it("needs the sources file", async () => {
+    it("needs subjects or the sources file", async () => {
       const research = await open({ OPENBLOG_RESEARCH_SOURCES_FILE: "" });
-      await expect(research.collect()).rejects.toThrow(/OPENBLOG_RESEARCH_SOURCES_FILE is not set/);
+      await expect(research.collect()).rejects.toThrow(
+        /OPENBLOG_SUBJECTS\) or set OPENBLOG_RESEARCH_SOURCES_FILE/
+      );
     });
 
     it("is not available without the SQLite store", async () => {

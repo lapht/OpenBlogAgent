@@ -33,6 +33,8 @@ export interface SemanticIndex extends SemanticIndexPort {
   matchTopics(items: Array<{ key: string; text: string }>): Promise<Map<string, SemanticMatch>>;
   /** Embeds the stored articles that have no vector for the current model. */
   backfill(): Promise<{ model: string; embedded: number }>;
+  /** Cosine similarity of every text with every reference (rows: texts). Nothing is stored. */
+  similarities(texts: string[], references: string[]): Promise<number[][]>;
 }
 
 export interface SemanticIndexOptions {
@@ -68,18 +70,24 @@ export function createSemanticIndex(options: SemanticIndexOptions): SemanticInde
   const cache = new Map<string, number[]>();
 
   const embed = async (texts: string[]): Promise<number[][]> => {
-    const vectors: Array<number[] | undefined> = texts.map((text) => cache.get(text));
-    const missing = [...new Set(texts.filter((_, index) => !vectors[index]))];
+    // Kept here too: a long list can push its own first vectors out of the small cache.
+    const found = new Map<string, number[]>();
+    for (const text of texts) {
+      const cached = cache.get(text);
+      if (cached) found.set(text, cached);
+    }
+    const missing = [...new Set(texts.filter((text) => !found.has(text)))];
     for (let start = 0; start < missing.length; start += BATCH_SIZE) {
       const batch = missing.slice(start, start + BATCH_SIZE);
       const result = await provider.embed({ input: batch, model: options.model });
       batch.forEach((text, index) => {
+        found.set(text, result.vectors[index]!);
         cache.delete(text);
         cache.set(text, result.vectors[index]!);
         if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
       });
     }
-    return texts.map((text) => cache.get(text)!);
+    return texts.map((text) => found.get(text)!);
   };
 
   const closest = (
@@ -152,6 +160,15 @@ export function createSemanticIndex(options: SemanticIndexOptions): SemanticInde
         if (best) matches.set(key, best);
       }
       return matches;
+    },
+
+    async similarities(texts, references) {
+      if (texts.length === 0 || references.length === 0) return texts.map(() => []);
+      const vectors = await embed([...references, ...texts]);
+      const refs = vectors.slice(0, references.length);
+      return vectors
+        .slice(references.length)
+        .map((vector) => refs.map((reference) => cosineSimilarity(vector, reference)));
     },
 
     async backfill() {

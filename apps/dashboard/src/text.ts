@@ -199,5 +199,14 @@ export const BLOG = {
   keywords: "Searches",
   questions: "Reader questions",
   angles: "Angles",
-  built: (when: string, version: number) => `Version ${version}, built ${when}`
+  built: (when: string, version: number) => `Version ${version}, built ${when}`,
+  sources: "Where topics come from",
+  sourcesIntro:
+    "Besides Wikipedia, the agent finds the feeds of sites about your subjects, keeps those that stay on topic and drops those that fail or drift. Nothing to set up.",
+  sourcesOff: "Automatic sources are off (OPENBLOG_RESEARCH_AUTO_SOURCES) or no subjects are set.",
+  noFeeds: "No feeds found yet: they are looked for at every check.",
+  feed: (entries: number, subject: string | null) =>
+    `${entries} on-topic article${entries === 1 ? "" : "s"} at the last read${subject ? ` · ${subject}` : ""}`,
+  dropped: "Dropped",
+  file: (path: string) => `Also read: the sources file ${path}`
 } as const;

@@ -1,0 +1,53 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "pageid": 3372,
+        "ns": 0,
+        "title": "Pellicola fotografica",
+        "extlinks": [
+          {
+            "url": "http://science.howstuffworks.com/film.htm"
+          },
+          {
+            "url": "http://id.loc.gov/authorities/subjects/sh85101225"
+          },
+          {
+            "url": "https://id.ndl.go.jp/auth/ndlna/00563257"
+          },
+          {
+            "url": "https://web.archive.org/web/20171009200656/http://www.savonanews.it/it/2008/07/31/leggi-notizia/articolo/cairo-crisi-ferrania-chiude-un039altra-azienda.html"
+          },
+          {
+            "url": "https://thes.bncf.firenze.sbn.it/termine.php?id=2153"
+          },
+          {
+            "url": "https://web.archive.org/web/20110828104452/http://www.internetcamera.it/corsi/cbf/capXI-Le_pellicole.asp"
+          },
+          {
+            "url": "https://catalogue.bnf.fr/ark:/12148/cb11957894z"
+          },
+          {
+            "url": "https://data.bnf.fr/ark:/12148/cb11957894z"
+          },
+          {
+            "url": "https://d-nb.info/gnd/4154345-2"
+          },
+          {
+            "url": "http://datos.bne.es/resource/XX526195"
+          },
+          {
+            "url": "https://www.nli.org.il/en/authorities/987007543505005171"
+          },
+          {
+            "url": "https://digilander.libero.it/MAZZLU/pellic.htm"
+          },
+          {
+            "url": "https://datos.bne.es/resource/XX526195"
+          }
+        ]
+      }
+    ]
+  }
+}

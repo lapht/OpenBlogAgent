@@ -8,3 +8,4 @@ export * from "./secrets";
 export * from "./embeddings";
 export * from "./access";
 export * from "./profile";
+export * from "./sources";
