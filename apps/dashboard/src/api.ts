@@ -1,6 +1,13 @@
 // The dashboard's only way to the system: the HTTP API of @openblog/server (ADR-051).
 // No database, provider or publisher code is reachable from here.
 
+export interface SessionState {
+  authenticated: boolean;
+  /** The server has a password: sign in. Otherwise it waits for the setup code. */
+  claimed: boolean;
+  setupCompleted: boolean;
+}
+
 export interface RunReview {
   overall: number;
   scores: Record<string, number>;
@@ -240,8 +247,11 @@ export class ApiError extends Error {
 export interface ApiClientOptions {
   /** Where the API lives; the dashboard is served by the same server, so "" (same origin). */
   baseUrl?: string;
-  /** The API key to send; read on every request so a new key applies at once. */
-  getKey: () => string | undefined;
+  /**
+   * An API key to send (scripts, tests). The dashboard itself signs in with a password and a
+   * session cookie (ADR-056) and sends none.
+   */
+  getKey?: () => string | undefined;
   fetch?: typeof fetch;
 }
 
@@ -252,8 +262,12 @@ export function createApiClient(options: ApiClientOptions) {
   const doFetch = options.fetch ?? ((input, init) => fetch(input, init));
 
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const key = options.getKey();
-    const headers: Record<string, string> = { accept: "application/json" };
+    const key = options.getKey?.();
+    // Marks the call as the dashboard's: the server refuses state changes without it (CSRF).
+    const headers: Record<string, string> = {
+      accept: "application/json",
+      "x-openblog-request": "1"
+    };
     if (key) headers.authorization = `Bearer ${key}`;
     if (body !== undefined) headers["content-type"] = "application/json";
 
@@ -263,7 +277,8 @@ export function createApiClient(options: ApiClientOptions) {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        cache: "no-store"
+        cache: "no-store",
+        credentials: "same-origin"
       });
     } catch (error) {
       throw new ApiError(
@@ -310,16 +325,13 @@ export function createApiClient(options: ApiClientOptions) {
   return {
     request,
     version: () => request<VersionInfo>("GET", "/version"),
-    /** The key generated at this server start, once, to a client on the same machine; null otherwise. */
-    async firstRunKey(): Promise<string | null> {
-      try {
-        const result = await request<{ apiKey: string }>("GET", "/setup/api-key");
-        return result.apiKey;
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return null;
-        throw error;
-      }
-    },
+    /** Whether this browser is signed in, and whether the server has an owner yet. */
+    session: () => request<SessionState>("GET", "/auth/session"),
+    /** Sets the password with the setup code from the container log, and signs in. */
+    claim: (code: string, password: string) =>
+      request<SessionState>("POST", "/setup/claim", { code, password }),
+    login: (password: string) => request<SessionState>("POST", "/auth/login", { password }),
+    logout: () => request<{ authenticated: false }>("POST", "/auth/logout"),
     listRuns: (limit = 50) =>
       request<{ runs: RunSummary[] }>("GET", `/runs?limit=${limit}`).then((result) => result.runs),
     getRun: (workflowId: string) => request<RunDetails>("GET", `/runs/${id(workflowId)}`),

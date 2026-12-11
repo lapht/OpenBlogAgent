@@ -1,122 +1,140 @@
-import { ApiError, createApiClient } from "../api.js";
+import { ApiError, type SessionState } from "../api.js";
 import { errorMessage, type ViewContext } from "../context.js";
 import { field, h, replaceChildren } from "../dom.js";
 
+const MIN_PASSWORD = 10;
+
 /**
- * The key screen. On the first start the server generated a key and offers it once to a browser
- * on the same machine (`GET /setup/api-key`, ADR-047): it is shown here and kept in this browser.
- * Otherwise the operator pastes the key (from `OPENBLOG_API_KEY` or the data directory).
+ * The door (ADR-056). A server without an owner asks for the setup code printed in its log and a
+ * new password; afterwards the password signs in. Signing in sets a session cookie this page
+ * cannot read; nothing secret is kept in the browser's storage.
  */
-export async function renderSetup(
+export function renderSetup(
   root: HTMLElement,
   context: ViewContext,
+  session: SessionState,
   done: () => void
-): Promise<void> {
-  replaceChildren(root, h("p", { class: "muted" }, "Checking the server…"));
-
-  let generated: string | null = null;
-  try {
-    generated = await context.api.firstRunKey();
-  } catch {
-    generated = null;
-  }
-
-  const keyInput = h("input", {
-    name: "apiKey",
+): void {
+  const message = h("p", { class: "error", role: "alert" });
+  const submit = h(
+    "button",
+    { type: "submit", class: "primary" },
+    session.claimed ? "Sign in" : "Continue"
+  );
+  const password = h("input", {
+    name: "password",
     type: "password",
-    autocomplete: "off",
-    spellcheck: "false",
+    autocomplete: session.claimed ? "current-password" : "new-password",
     required: "true"
   });
-  const submit = h("button", { type: "submit", class: "primary" }, "Continue");
-  const message = h("p", { class: "error", role: "alert" });
+
+  if (session.claimed) {
+    const form = h(
+      "form",
+      { class: "card form narrow", novalidate: "true" },
+      field("Password", password),
+      message,
+      h("div", { class: "actions" }, submit)
+    );
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      send(() => context.api.login(password.value));
+    });
+    replaceChildren(
+      root,
+      h(
+        "section",
+        { class: "setup" },
+        h("h1", {}, "Sign in"),
+        h(
+          "p",
+          { class: "muted" },
+          "Forgot it? Run ",
+          h("code", {}, "docker exec <container> node apps/cli/dist/index.js password reset"),
+          " and use the new setup code from the container log."
+        ),
+        form
+      )
+    );
+    password.focus();
+    return;
+  }
+
+  const code = h("input", {
+    name: "code",
+    type: "text",
+    autocomplete: "off",
+    autocapitalize: "characters",
+    spellcheck: "false",
+    placeholder: "ABCD-EFGH-JKMN",
+    required: "true"
+  });
+  const confirm = h("input", {
+    name: "confirm",
+    type: "password",
+    autocomplete: "new-password",
+    required: "true"
+  });
   const form = h(
     "form",
-    { class: "card form narrow" },
+    { class: "card form narrow", novalidate: "true" },
     field(
-      "API key",
-      keyInput,
-      "Sent as a Bearer token to this server only, and kept in this browser until you sign out."
+      "Setup code",
+      code,
+      "Printed in the container log when the server starts: docker logs <container>."
     ),
+    field("Choose a password", password, `At least ${MIN_PASSWORD} characters.`),
+    field("Repeat the password", confirm),
     message,
     h("div", { class: "actions" }, submit)
   );
-
-  if (generated) {
-    keyInput.value = generated;
-    keyInput.type = "text";
-    keyInput.readOnly = true;
-  }
-
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    const key = keyInput.value.trim();
-    if (!key) {
-      message.textContent = "Enter the API key.";
+    if (!code.value.trim()) {
+      message.textContent = "Enter the setup code from the container log.";
       return;
     }
-    submit.disabled = true;
-    message.textContent = "";
-    // Checked with a call that needs the key before it is kept.
-    const probe = createApiClient({ getKey: () => key });
-    probe
-      .listRuns(1)
-      .then(() => {
-        context.keys.set(key);
-        done();
-      })
-      .catch((error: unknown) => {
-        message.textContent =
-          error instanceof ApiError && error.status === 401
-            ? "This key is not valid for this server."
-            : errorMessage(error);
-      })
-      .finally(() => {
-        submit.disabled = false;
-      });
+    if (password.value.length < MIN_PASSWORD) {
+      message.textContent = `Choose a password of at least ${MIN_PASSWORD} characters.`;
+      return;
+    }
+    if (password.value !== confirm.value) {
+      message.textContent = "The two passwords differ.";
+      return;
+    }
+    send(() => context.api.claim(code.value.trim(), password.value));
   });
-
   replaceChildren(
     root,
     h(
       "section",
       { class: "setup" },
-      h("h1", {}, generated ? "Welcome to OpenBlogAgent" : "Sign in"),
-      generated
-        ? h(
-            "div",
-            { class: "notice warn" },
-            h(
-              "p",
-              {},
-              h(
-                "strong",
-                {},
-                "This is the API key the server generated on its first start. It is shown only once."
-              )
-            ),
-            h(
-              "p",
-              {},
-              "Copy it to your password manager now: other browsers and the CLI over HTTP need it. It is stored in the data directory (",
-              h("code", {}, "api-key"),
-              ") and can be replaced with ",
-              h("code", {}, "openblog api-key rotate"),
-              "."
-            )
-          )
-        : h(
-            "p",
-            { class: "muted" },
-            "Enter the server's API key: the value of ",
-            h("code", {}, "OPENBLOG_API_KEY"),
-            ", or the content of the ",
-            h("code", {}, "api-key"),
-            " file in the data directory."
-          ),
+      h("h1", {}, "Welcome to OpenBlogAgent"),
+      h(
+        "p",
+        {},
+        "First, prove this server is yours and choose a password. The setup code is in the log of the container: run ",
+        h("code", {}, "docker logs <container>"),
+        " where you started it."
+      ),
       form
     )
   );
-  keyInput.focus();
-  if (generated) keyInput.select();
+  code.focus();
+
+  function send(action: () => Promise<SessionState>): void {
+    submit.disabled = true;
+    message.textContent = "";
+    action()
+      .then(() => done())
+      .catch((error: unknown) => {
+        message.textContent =
+          error instanceof ApiError && error.status === 401 && session.claimed
+            ? "Wrong password."
+            : errorMessage(error);
+      })
+      .finally(() => {
+        submit.disabled = false;
+      });
+  }
 }

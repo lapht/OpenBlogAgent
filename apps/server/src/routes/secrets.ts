@@ -4,7 +4,8 @@ import type { Application, SettingsService } from "@openblog/app";
 import { SettingsValidationError } from "@openblog/config";
 
 import { ApiError } from "../errors";
-import { createApiKeyGuard, type ApiKeyOption } from "../plugins/auth";
+import { createAuthGuard } from "../plugins/access";
+import type { ApiKeyOption } from "../plugins/auth";
 
 export interface SecretRoutesOptions {
   application: Application;
@@ -41,7 +42,7 @@ export async function registerSecretRoutes(
   app: FastifyInstance,
   { application, apiKey }: SecretRoutesOptions
 ): Promise<void> {
-  app.addHook("onRequest", createApiKeyGuard(apiKey));
+  app.addHook("onRequest", createAuthGuard({ apiKey, access: application.access }));
 
   const settings = (): SettingsService => {
     if (!application.settings) {

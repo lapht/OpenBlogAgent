@@ -183,6 +183,19 @@ export async function runCli(options: RunCliOptions = {}): Promise<number> {
           emit(summary, formatSchedule(summary));
           return code;
         }
+        case "password": {
+          if (!app.access) {
+            throw Object.assign(new Error("The dashboard password needs the SQLite store"), {
+              code: "access_unavailable"
+            });
+          }
+          app.access.resetPassword();
+          emit(
+            { command: "password reset", status: "ok", exitCode: EXIT.ok },
+            "Password removed and every dashboard session signed out. Open the dashboard: it asks for a new setup code, printed in the server's log (docker logs <container>)."
+          );
+          return EXIT.ok;
+        }
         case "embeddings": {
           if (!app.semantic) {
             throw Object.assign(

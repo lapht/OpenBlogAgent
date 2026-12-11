@@ -21,6 +21,7 @@ export const COMMANDS = [
   "topics",
   "schedule",
   "embeddings",
+  "password",
   "api-key",
   "config",
   "secrets"
@@ -65,6 +66,7 @@ export type ParsedCommand =
   | { name: "research"; action: "collect"; options: CliOptions }
   | { name: "schedule"; action: "run-once"; options: CliOptions }
   | { name: "embeddings"; action: "backfill"; options: CliOptions }
+  | { name: "password"; action: "reset"; options: CliOptions }
   | { name: "api-key"; action: "rotate"; options: CliOptions }
   | { name: "config"; action: "show" | "history" | "export"; options: CliOptions }
   | { name: "config"; action: "set"; key: string; value: string; options: CliOptions }
@@ -123,6 +125,7 @@ Commands:
   secrets reset        Delete every stored credential (when the secrets key is lost)
   schedule run-once    Do the next unit of work for cron: pick the best accepted candidate and run it (--collect first)
   embeddings backfill  Embed the stored articles that have no vector for the current embeddings model
+  password reset       Forget the dashboard password; the server prints a new setup code to choose another
 
 Options:
   --dry-run            Run everything except the publish call; nothing is stored or published
@@ -319,6 +322,12 @@ export function parseCommand(argv: string[]): ParsedCommand {
         throw new UsageError("schedule takes one subcommand: run-once");
       }
       return { name: "schedule", action: "run-once", options };
+    }
+    case "password": {
+      if (rest.length !== 1 || rest[0] !== "reset") {
+        throw new UsageError("password takes one subcommand: reset");
+      }
+      return { name: "password", action: "reset", options };
     }
     case "embeddings": {
       if (rest.length !== 1 || rest[0] !== "backfill") {

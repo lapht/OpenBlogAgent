@@ -2,17 +2,16 @@ import { ApiError, type ApiClient } from "./api.js";
 import { h } from "./dom.js";
 import type { Poller } from "./state.js";
 
-/** What every view gets: the API, the key store, notifications and the view's cleanup. */
+/** What every view gets: the API, notifications and the view's cleanup. */
 export interface ViewContext {
   api: ApiClient;
-  keys: { get(): string | undefined; set(value: string): void; clear(): void };
   toast(message: string, tone?: "ok" | "bad"): void;
   navigate(hash: string): void;
   /** Pollers and listeners registered here stop when the view is left. */
   onLeave(cleanup: () => void): void;
   /** Starts a poller that stops when the view is left. */
   track(poller: Poller): Poller;
-  /** Called by a view when the API refuses the key: back to the key screen. */
+  /** Called by a view when the API refuses the session: back to the sign-in screen. */
   unauthorized(): void;
 }
 
@@ -24,7 +23,7 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Runs `action` with the button disabled and shows the outcome; a 401 goes to the key screen. */
+/** Runs `action` with the button disabled and shows the outcome; a 401 goes to the sign-in screen. */
 export async function withBusy<T>(
   context: ViewContext,
   button: HTMLButtonElement,

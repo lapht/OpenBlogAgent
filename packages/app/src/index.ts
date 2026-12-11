@@ -42,9 +42,19 @@ import { createResearchService, type ResearchService } from "./research";
 import { createSchedulerService, type SchedulerService } from "./scheduler";
 import { createSettingsService, openSecrets, type SettingsService } from "./settings";
 import { createEmbeddingProvider, createSemanticIndex, type SemanticIndex } from "./semantic";
+import { createAccessService, type AccessService } from "./access";
 import { loadStaticTaxonomy } from "./taxonomy";
 
 export { loadStaticTaxonomy, type StaticTaxonomy } from "./taxonomy";
+export {
+  AccessError,
+  createAccessService,
+  MIN_PASSWORD_LENGTH,
+  type AccessErrorCode,
+  type AccessService,
+  type AccessStatus,
+  type Session
+} from "./access";
 export {
   cosineSimilarity,
   createEmbeddingProvider,
@@ -168,6 +178,8 @@ export interface Application {
   semantic?: SemanticIndex;
   /** Stored runtime settings; absent without `overrides.environment` or the SQLite store. */
   settings?: SettingsService;
+  /** Dashboard access (setup code, password, sessions, learned hosts); absent without the SQLite store. */
+  access?: AccessService;
   /**
    * Picks up a new active settings version for `research`, `scheduler` and `info` (new runs do it
    * by themselves). Cheap when nothing changed; the server calls it before each request.
@@ -524,9 +536,14 @@ export async function createApplication(
       (await runtimeOfRun(workflowId)).workflow.revise(workflowId, input)
   };
 
+  const access = memoryStore
+    ? createAccessService({ store: memoryStore.serverState, clock: overrides.clock })
+    : undefined;
+
   return {
     workflow,
     settings,
+    access,
     async refresh(): Promise<void> {
       await refresh();
     },

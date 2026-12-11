@@ -7,14 +7,11 @@ import { getPinoLogger, logger } from "@openblog/logger";
 import { DEFAULT_REQUEST_ID_HEADER, OPENBLOG_NAME, OPENBLOG_VERSION } from "@openblog/shared";
 
 import type { ApiKeyOption } from "./plugins/auth";
+import { registerAccessRoutes, servedDuringSetup } from "./plugins/access";
 import { registerCors } from "./plugins/cors";
 import { locateDashboard, registerDashboard } from "./plugins/dashboard";
 import { registerErrorHandler } from "./plugins/error-handler";
-import {
-  registerFirstRunRoute,
-  registerHostAllowlist,
-  registerSecurityHeaders
-} from "./plugins/local-first";
+import { registerHostAllowlist, registerSecurityHeaders } from "./plugins/local-first";
 import { registerHealthRoute } from "./routes/health";
 import { registerRunRoutes } from "./routes/runs";
 import { registerSecretRoutes } from "./routes/secrets";
@@ -37,8 +34,8 @@ export interface BuildServerOptions {
   apiKey?: ApiKeyOption;
   /** `Host` names answered besides localhost, 127.0.0.1 and ::1; any other gets 421. */
   allowedHosts?: string[];
-  /** A key generated at this start, shown once by `GET /setup/api-key` to a loopback client. */
-  firstRunApiKey?: string;
+  /** Called with the setup code when one is created (ADR-056); `main.ts` prints it to the log. */
+  onSetupCode?: (code: string) => void;
   /** Origins allowed to call the server from a browser; none by default. */
   corsOrigins?: string[];
   /**
@@ -86,7 +83,16 @@ export const buildServer = async (options?: BuildServerOptions): Promise<Fastify
 
   registerErrorHandler(app);
   // Before anything else answers: a foreign Host is refused even with a valid key (ADR-047).
-  registerHostAllowlist(app, options?.allowedHosts ?? []);
+  const access = application?.access;
+  registerHostAllowlist(
+    app,
+    options?.allowedHosts ?? [],
+    access && {
+      learnedHosts: () => access.allowedHosts(),
+      unclaimed: () => !access.status().claimed,
+      servedDuringSetup
+    }
+  );
   registerSecurityHeaders(app);
   await registerCors(app, options?.corsOrigins);
 
@@ -104,7 +110,13 @@ export const buildServer = async (options?: BuildServerOptions): Promise<Fastify
 
   registerHealthRoute(app);
   registerVersionRoute(app, version);
-  registerFirstRunRoute(app, options?.firstRunApiKey);
+  if (access) {
+    registerAccessRoutes(app, {
+      access,
+      apiKey: options?.apiKey,
+      onSetupCode: options?.onSetupCode ?? (() => undefined)
+    });
+  }
 
   if (application) {
     // Encapsulated so the API key guard covers the run routes only, not /health or /version.
