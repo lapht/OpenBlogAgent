@@ -109,9 +109,12 @@ export interface StoredStepSummary {
   promptHash: string | null;
 }
 
-/** A human decision on a run: a rejection with its reason, or a revision with the feedback. */
+/**
+ * A decision on a run: a rejection with its reason, a revision with the feedback, or (autopilot
+ * only, ADR-058) a resume of a failed run or a discard with the reason.
+ */
 export interface StoredDecision {
-  action: "reject" | "revise";
+  action: "reject" | "revise" | "resume" | "discard";
   actor: string;
   note: string;
   createdAt: string;
@@ -265,6 +268,10 @@ export interface MemoryPort {
   }): Promise<void>;
   /** Closes a stored article as rejected (terminal) and records who rejected it and why. */
   rejectWorkflow(params: { workflowId: string; actor: string; note: string }): Promise<void>;
+  /** Closes a run the autopilot gave up on as `discarded` (terminal) and records the reason. */
+  discardWorkflow?(params: { workflowId: string; actor: string; note: string }): Promise<void>;
+  /** Records that the autopilot resumes a failed or interrupted run. */
+  recordResume?(params: { workflowId: string; actor: string; note: string }): Promise<void>;
   /** Records that a reviewer sent the article back to the writer, with their feedback. */
   recordRevision(params: { workflowId: string; actor: string; note: string }): Promise<void>;
   failWorkflow(params: {

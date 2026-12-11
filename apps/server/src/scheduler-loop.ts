@@ -62,7 +62,7 @@ export function startSchedulerLoop(
         logger.info("Scheduler call finished", {
           outcome: outcome.status,
           ...(outcome.status === "ran"
-            ? { workflowId: outcome.result.workflowId, runStatus: outcome.result.status }
+            ? { workflowId: outcome.result.workflowId, runStatus: outcome.runStatus }
             : {}),
           ...(outcome.status === "limit_reached" ? { reason: outcome.reason } : {})
         });

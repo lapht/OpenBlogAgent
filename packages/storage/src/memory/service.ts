@@ -296,6 +296,38 @@ export class MemoryService {
     });
   }
 
+  /**
+   * Closes a run the autopilot gave up on as `discarded` (terminal), with the reason; its stored
+   * article, if any, can no longer be approved.
+   */
+  async discardWorkflow(params: DecisionParams): Promise<void> {
+    this.runInTransaction(() => {
+      const now = new Date().toISOString();
+      this.decisionRepository.append({
+        id: randomUUID(),
+        workflowId: params.workflowId,
+        action: "discard",
+        actor: params.actor,
+        note: params.note,
+        createdAt: now
+      });
+      this.workflowRepository.updateStatus(params.workflowId, "discarded", now, params.note);
+      this.articleRepository.markRejected(params.workflowId);
+    });
+  }
+
+  /** Records that a failed or interrupted run is being resumed by the autopilot, and why. */
+  async recordResume(params: DecisionParams): Promise<void> {
+    this.decisionRepository.append({
+      id: randomUUID(),
+      workflowId: params.workflowId,
+      action: "resume",
+      actor: params.actor,
+      note: params.note,
+      createdAt: new Date().toISOString()
+    });
+  }
+
   /** Records that a reviewer sent the article back to the writer, with their feedback. */
   async recordRevision(params: DecisionParams): Promise<void> {
     this.decisionRepository.append({

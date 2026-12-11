@@ -122,6 +122,14 @@ export {
   type SchedulerService
 } from "./scheduler";
 export {
+  AUTOPILOT_ACTOR,
+  AUTOPILOT_MAX_RESUMES,
+  nextAutopilotAction,
+  retryDelayMs,
+  type AutopilotAction,
+  type AutopilotEvent
+} from "./autopilot";
+export {
   BacklogError,
   type BacklogErrorCode,
   type CandidateRecord,
@@ -451,6 +459,7 @@ async function buildRuntime(
         ? createSchedulerService({
             config,
             store: memoryStore.scheduler,
+            autopilotStore: memoryStore.autopilot,
             research,
             workflow,
             memory,
@@ -552,7 +561,9 @@ export async function createApplication(
     reject: async (workflowId, input) =>
       (await runtimeOfRun(workflowId)).workflow.reject(workflowId, input),
     revise: async (workflowId, input) =>
-      (await runtimeOfRun(workflowId)).workflow.revise(workflowId, input)
+      (await runtimeOfRun(workflowId)).workflow.revise(workflowId, input),
+    discard: async (workflowId, input) =>
+      (await runtimeOfRun(workflowId)).workflow.discard(workflowId, input)
   };
 
   const access = memoryStore

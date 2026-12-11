@@ -205,6 +205,7 @@ describe("setup wizard in a browser", () => {
 
     const config = application.config;
     expect(config.OPENBLOG_SCHEDULER_ENABLED).toBe(true);
+    expect(config.OPENBLOG_AUTOPILOT).toBe(true);
     expect(config.OPENBLOG_CONTENT_LANGUAGE).toBe("it");
     expect(config.OPENBLOG_SUBJECTS).toBe("Sourdough baking\nHome coffee\nroasting");
     expect(config.OPENBLOG_TONE).toBe("Like a friend in the kitchen");

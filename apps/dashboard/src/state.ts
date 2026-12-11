@@ -41,7 +41,7 @@ export function availableActions(
   const reviewable = !busy && REVIEW_STATUSES.has(run.status);
   const stored = article?.article;
   return {
-    resume: !busy && !["published", "rejected"].includes(run.status),
+    resume: !busy && !["published", "rejected", "discarded"].includes(run.status),
     approve: reviewable && Boolean(stored),
     approveNeedsOverride: Boolean(stored) && stored!.gatePassed !== true,
     reject: reviewable,

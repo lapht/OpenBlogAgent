@@ -6,6 +6,7 @@ import type { Identifier } from "@openblog/types";
  * and waits for `approve`; `needs_review`: it failed the gate. A reviewer can close a stored article
  * as `rejected` (terminal) or send it back to the writer (`revise`, which runs the workflow again).
  * `interrupted`: a `started`/`running` run whose process died; it keeps its steps and can be resumed.
+ * `discarded`: the autopilot gave up on the run (it kept failing the checks or kept failing); terminal.
  */
 export type WorkflowStatus =
   | "started"
@@ -16,7 +17,8 @@ export type WorkflowStatus =
   | "failed"
   | "duplicate"
   | "rejected"
-  | "interrupted";
+  | "interrupted"
+  | "discarded";
 
 export type FinalWorkflowStatus = Extract<
   WorkflowStatus,
@@ -96,12 +98,15 @@ export interface ArticleRecord {
 export interface WorkflowDecisionRecord {
   id: Identifier;
   workflowId: Identifier;
-  action: "reject" | "revise";
+  action: WorkflowDecisionAction;
   actor: string;
   /** The rejection reason, or the feedback sent to the writer. */
   note: string;
   createdAt: string;
 }
+
+/** `resume` and `discard` are taken by the autopilot only (ADR-058). */
+export type WorkflowDecisionAction = "reject" | "revise" | "resume" | "discard";
 
 export type WorkflowStepStatus = "succeeded" | "failed";
 

@@ -128,6 +128,8 @@ export const SETTING_GROUPS = [
       "OPENBLOG_SCHEDULE_ALLOWED_WINDOW",
       "OPENBLOG_SCHEDULE_LOCK_TTL_MINUTES",
       "OPENBLOG_SCHEDULER_ENABLED",
+      "OPENBLOG_AUTOPILOT",
+      "OPENBLOG_AUTOPILOT_MAX_REVISIONS",
       "OPENBLOG_POSTS_PER_WEEK",
       "OPENBLOG_PUBLISH_DAYS",
       "OPENBLOG_PUBLISH_TIME",
@@ -206,6 +208,10 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
     "The scheduler starts nothing once this calendar month's steps cost this many USD",
   OPENBLOG_SCHEDULER_ENABLED:
     "The server runs the scheduler (schedule run-once with collection) by itself every interval",
+  OPENBLOG_AUTOPILOT:
+    "Unattended mode: picks candidates, revises, resumes and discards runs so nothing waits for a person",
+  OPENBLOG_AUTOPILOT_MAX_REVISIONS:
+    "Automatic revisions of an article that fails the checks before the autopilot discards it (0-5)",
   OPENBLOG_SCHEDULE_INTERVAL_MINUTES:
     "Minutes between two scheduler calls of the server (at least 5)",
   OPENBLOG_PROVIDERS:

@@ -103,6 +103,8 @@ export interface ResearchService {
   drop(id: string, decision: { by: string; reason?: string }): CandidateRecord;
   /** Records the run started from the candidate. */
   markUsed(id: string, workflowId: string): CandidateRecord;
+  /** Drops a used candidate whose run the autopilot discarded, with the reason (ADR-058). */
+  retire(id: string, decision: { by: string; reason: string }): CandidateRecord;
   /**
    * The brief of a run generated from a candidate now: its stored brief, then `overrides`, with
    * the candidate's title as topic and its page as source unless the brief names others. Throws
@@ -372,6 +374,7 @@ export function createResearchService(options: ResearchServiceOptions): Research
 
     drop: (id, decision) => backlog.drop(id, { ...decision, now: clock() }),
     markUsed: (id, workflowId) => backlog.markUsed(id, workflowId, clock()),
+    retire: (id, decision) => backlog.retire(id, { ...decision, now: clock() }),
     briefForGeneration(id, overrides = {}) {
       const candidate = backlog.get(id);
       if (candidate.status === "used" || candidate.status === "dropped") {

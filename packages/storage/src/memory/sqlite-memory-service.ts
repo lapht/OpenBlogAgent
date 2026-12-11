@@ -3,7 +3,7 @@ import path from "node:path";
 import { TopicBacklogStore } from "../backlog";
 import { EmbeddingStore } from "../embeddings";
 import { ServerStateStore } from "../access";
-import { SchedulerStore } from "../scheduler";
+import { AutopilotStore, SchedulerStore } from "../scheduler";
 import { SecretStore } from "../secrets";
 import { SettingsStore } from "../settings";
 import { runStorageMigrations, SQLiteDatabaseConnection } from "../database";
@@ -27,6 +27,8 @@ export interface SQLiteMemoryServiceHandle {
   backlog: TopicBacklogStore;
   /** Scheduler lock and usage totals in the same database. */
   scheduler: SchedulerStore;
+  /** The runs the autopilot looks after (ADR-058) in the same database. */
+  autopilot: AutopilotStore;
   /** Versions of the stored runtime settings in the same database. */
   settings: SettingsStore;
   /** Encrypted credentials in the same database. */
@@ -64,6 +66,7 @@ export async function createSQLiteMemoryService(
     memoryService,
     backlog: new TopicBacklogStore(db),
     scheduler: new SchedulerStore(db),
+    autopilot: new AutopilotStore(db),
     settings: new SettingsStore(db),
     secrets: new SecretStore(db),
     embeddings: new EmbeddingStore(db),

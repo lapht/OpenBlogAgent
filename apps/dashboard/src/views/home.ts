@@ -87,6 +87,20 @@ export function renderHome(root: HTMLElement, context: ViewContext): void {
             ),
         overview.setupCompleted ? null : h("p", {}, h("a", { href: "#/setup" }, HOME.wizard))
       ),
+      overview.autopilotActivity.length > 0
+        ? h(
+            "section",
+            { class: "card" },
+            h("h2", {}, HOME.activity),
+            h(
+              "ul",
+              { class: "activity" },
+              overview.autopilotActivity.map((entry) =>
+                h("li", {}, h("span", { class: "muted" }, when(entry.at)), " ", entry.detail ?? "")
+              )
+            )
+          )
+        : null,
       h(
         "section",
         { class: "card" },

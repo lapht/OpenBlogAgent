@@ -41,6 +41,7 @@ Options: `--dry-run`, `--publisher <id>`, `--force`, `--recover-stale` (`list` o
 | `failed`            | A step or the publisher failed; `failed_step` and `error_code` say which                                                     | Fix the cause, then `resume <id>`                                          |
 | `duplicate`         | The topic, slug or title was already published                                                                               | `generate ... --force` if intended                                         |
 | `rejected`          | A reviewer closed the article with `reject`; terminal                                                                        | none (`approve`, `revise` and `resume` refuse it); `generate` again        |
+| `discarded`         | The autopilot gave up: still failing the checks after its revisions, or still failing after three resumes; terminal          | none (`approve` and `resume` refuse it); the reason is in the decisions    |
 
 A stored article also has a review state (`needs_review` → `approved` → `published`). If publishing fails during `approve`, the article stays `approved` and approving again retries it.
 
@@ -196,6 +197,17 @@ The default body is JSON with a stable shape (fields are only added):
 | `11`      | A limit stopped it: `max_runs_per_day`, `max_cost_per_day` or `outside_window` (`limit.reason`) |
 | `12`      | Locked: another `run-once` holds the lock                                                       |
 | `64`      | Usage error                                                                                     |
+
+### Autopilot
+
+With `OPENBLOG_AUTOPILOT=true` (the setup wizard's Start button sets it with `OPENBLOG_SCHEDULER_ENABLED`) nothing waits for a person (ADR-058). In each call, after the lock, the recovery and the collection:
+
+- runs the autopilot started earlier are looked after first, even on a day without a publishing slot (only the window and the cost limits stop it): an article parked as `needs_review` is revised with the gate violations (or the editorial review) as feedback, up to `OPENBLOG_AUTOPILOT_MAX_REVISIONS` (default 2), then **discarded**; a `failed` or `interrupted` run is resumed after 1 h, 2 h and 4 h, then discarded. One revision or resume per call;
+- while a failed run waits for its resume, no new article is started (`limit_reached`, `waiting_for_retry`): an outage does not burn a candidate per call;
+- with no `accepted` candidate, the best `new` one is accepted by `autopilot` (with the model's proposal when there is one);
+- a new run that fails the checks is revised at once; when it is discarded, or stops as a duplicate, the next candidate takes the slot (up to three in one call). The candidate of a discarded run is dropped with the reason.
+
+The publication policy still decides what a passing article does: the wizard's "publish automatically" is `publish_if_gate_passes`; with `draft` the autopilot leaves drafts on the blog and moves on. An article that failed the checks is never published. Every decision is recorded on the run with the actor `autopilot` (`resume`, `revise`, `discard`; the dashboard's run page lists them) and summarized in the call's `detail`; the status page shows the latest ones. Pause and Resume on the status page switch `OPENBLOG_SCHEDULER_ENABLED`. With the autopilot off everything works as described above.
 
 `10`, `11` and `12` are normal outcomes, not failures. `--json` prints `{ command, status: ran|nothing_to_do|limit_reached|locked, exitCode, recovered, collected?, candidate?, run?, limit?, lock? }`. `--dry-run` works on a throwaway copy of the database and sends nothing.
 

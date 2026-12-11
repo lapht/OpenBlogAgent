@@ -41,7 +41,7 @@ export type TrialJob =
 
 export interface Overview {
   setupCompleted: boolean;
-  autopilot: { enabled: boolean; intervalMinutes: number; policy: string };
+  autopilot: { enabled: boolean; unattended: boolean; intervalMinutes: number; policy: string };
   rhythm: {
     postsPerWeek: number | null;
     publishDays: string[] | null;
@@ -58,6 +58,8 @@ export interface Overview {
     startedAt: string;
   } | null;
   acceptedWaiting: number;
+  /** Scheduler calls in which the autopilot decided something, newest first. */
+  autopilotActivity: Array<{ at: string; detail: string | null }>;
   recentRuns: Array<{
     workflowId: string;
     topic: string;
@@ -109,7 +111,7 @@ export interface RunStep {
 }
 
 export interface RunDecision {
-  action: "reject" | "revise";
+  action: "reject" | "revise" | "resume" | "discard";
   actor: string;
   note: string;
   createdAt: string;
