@@ -247,6 +247,28 @@ export class WordPressPublisher implements IPublisher {
     return { detail: `Authenticated${name ? ` as ${name}` : ""}; drafts can be read` };
   }
 
+  /** Sets the post with this slug back to draft; throws when it is missing or the update fails. */
+  async unpublish(slug: string): Promise<{ detail: string }> {
+    const postEndpoint = `${normalizeWordPressEndpoint(this.config.endpoint)}/posts`;
+    const headers = {
+      "Content-Type": "application/json",
+      Authorization: basicAuthHeader(
+        this.config.username ?? "",
+        this.config.applicationPassword ?? ""
+      )
+    };
+    const existing = await this.findBySlug(postEndpoint, slug, headers);
+    if (!existing) {
+      throw new WordPressRequestError("not_found", `No WordPress post with slug "${slug}"`);
+    }
+    await wordpressFetch(
+      `${postEndpoint}/${existing.id}`,
+      { method: "PUT", headers, body: JSON.stringify({ status: "draft" }) },
+      this.config.timeoutMs
+    );
+    return { detail: `Post ${existing.id} set back to draft` };
+  }
+
   /** Read-only lookup used by the duplicate policy; failures are thrown to the caller. */
   async findExisting(article: Pick<PublishArticle, "slug">): Promise<ExistingPost | null> {
     const found = await this.findBySlug(

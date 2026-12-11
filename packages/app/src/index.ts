@@ -154,6 +154,8 @@ export interface ApplicationOverrides {
   tagProvider?: ITagProvider;
   /** Replaces the safe content fetcher the research sources are read through (tests). */
   fetcher?: ContentFetcher;
+  /** Timing of the autopilot's post-publish check (tests). */
+  autopilotGuard?: { verifyDelaysMs?: number[]; sleep?: (ms: number) => Promise<void> };
   /** Replaces the webhook notifier built from `OPENBLOG_NOTIFY_*` (tests). */
   notifier?: Notifier;
   /** The clock research scoring and decisions use (tests). */
@@ -357,9 +359,23 @@ async function buildRuntime(
         })
       : undefined;
 
+  const publisherManager = new DefaultPublisherManager(logger, publishers, {
+    defaultPublisherId: config.OPENBLOG_DEFAULT_PUBLISHER
+  });
+  const defaultPublisher =
+    publishers.find((publisher) => publisher.id === config.OPENBLOG_DEFAULT_PUBLISHER) ??
+    publishers[0];
+
   const workflow = createArticleGenerationWorkflow({
     settingsVersion: version,
-    notifier,
+    // Unattended, a run's outcome is routine: only `published` is still told (ADR-059).
+    notifier:
+      notifier && config.OPENBLOG_AUTOPILOT
+        ? {
+            notify: (notification) =>
+              notification.event === "published" ? notifier.notify(notification) : Promise.resolve()
+          }
+        : notifier,
     logger,
     llm,
     models: {
@@ -370,9 +386,7 @@ async function buildRuntime(
       classification: config.OPENBLOG_MODEL_CLASSIFICATION,
       review: config.OPENBLOG_MODEL_REVIEW
     },
-    publisher: new DefaultPublisherManager(logger, publishers, {
-      defaultPublisherId: config.OPENBLOG_DEFAULT_PUBLISHER
-    }),
+    publisher: publisherManager,
     taxonomy: {
       listCategories: async () => (await categories.list()).map((entry) => entry.name),
       listTags: async () => (await tags.list()).map((entry) => entry.name)
@@ -460,6 +474,23 @@ async function buildRuntime(
             config,
             store: memoryStore.scheduler,
             autopilotStore: memoryStore.autopilot,
+            guard: {
+              state: memoryStore.serverState,
+              probes: {
+                provider: () =>
+                  llm.generate({
+                    prompt: "Reply with the single word OK.",
+                    maxTokens: 5,
+                    temperature: 0
+                  }),
+                publisher: defaultPublisher?.checkConnection
+                  ? () => defaultPublisher.checkConnection!()
+                  : undefined
+              },
+              fetcher,
+              unpublish: (slug) => publisherManager.unpublish(slug),
+              ...overrides.autopilotGuard
+            },
             research,
             workflow,
             memory,

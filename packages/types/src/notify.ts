@@ -6,7 +6,8 @@ export const NOTIFY_EVENTS = [
   "budget_exceeded",
   "published",
   "duplicate",
-  "schedule_limit_reached"
+  "schedule_limit_reached",
+  "autopilot_attention"
 ] as const;
 
 export type NotifyEvent = (typeof NOTIFY_EVENTS)[number];
@@ -16,5 +17,6 @@ export const DEFAULT_NOTIFY_EVENTS: readonly NotifyEvent[] = [
   "awaiting_approval",
   "needs_review",
   "failed",
-  "budget_exceeded"
+  "budget_exceeded",
+  "autopilot_attention"
 ];

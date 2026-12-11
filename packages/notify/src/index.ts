@@ -52,7 +52,8 @@ const HEADLINES: Record<NotifyEvent, string> = {
   budget_exceeded: "A run stopped: its budget was exceeded",
   published: "An article was published",
   duplicate: "A run was stopped as a duplicate",
-  schedule_limit_reached: "The scheduler did not start a run: a limit was reached"
+  schedule_limit_reached: "The scheduler did not start a run: a limit was reached",
+  autopilot_attention: "The autopilot is paused until you fix something"
 };
 
 const MAX_ERROR_LENGTH = 300;

@@ -56,7 +56,8 @@ export function nextAutopilotAction(
 
 /** One thing the autopilot did during a scheduler call; also kept as a decision on the run. */
 export interface AutopilotEvent {
-  action: "accepted" | "revised" | "resumed" | "retry_scheduled" | "discarded";
+  action:
+    "accepted" | "revised" | "resumed" | "retry_scheduled" | "discarded" | "paused" | "unpublished";
   workflowId?: string;
   candidateId?: string;
   detail: string;
@@ -80,6 +81,10 @@ export interface AutopilotOptions {
   logger: ILogger;
   maxRevisions: number;
   clock: () => Date;
+  /** Told where every driven run ended (the self-protection checks, ADR-059). */
+  onSettled?(workflowId: string, driven: DriveResult, events: AutopilotEvent[]): Promise<void>;
+  /** True while the autopilot paused itself: the sweep then does nothing. */
+  isPaused?(): boolean;
 }
 
 export interface Autopilot {
@@ -162,6 +167,16 @@ export function createAutopilot(options: AutopilotOptions): Autopilot {
     execute: () => Promise<ArticleWorkflowResult>,
     events: AutopilotEvent[]
   ): Promise<DriveResult> {
+    const driven = await settle(workflowId, execute, events);
+    await options.onSettled?.(workflowId, driven, events);
+    return driven;
+  }
+
+  async function settle(
+    workflowId: string,
+    execute: () => Promise<ArticleWorkflowResult>,
+    events: AutopilotEvent[]
+  ): Promise<DriveResult> {
     let next = execute;
     for (;;) {
       let result: ArticleWorkflowResult | undefined;
@@ -214,6 +229,7 @@ export function createAutopilot(options: AutopilotOptions): Autopilot {
     async sweep(events) {
       let worked = false;
       for (const run of store.pending()) {
+        if (options.isPaused?.()) return;
         try {
           const action = nextAutopilotAction(run, clock(), options.maxRevisions);
           if (action.kind === "discard") {

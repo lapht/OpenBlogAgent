@@ -70,9 +70,18 @@ export function renderHome(root: HTMLElement, context: ViewContext): void {
                 : null
             )
           : null,
-        enabled && overview.blockedBy
-          ? h("p", { class: "muted" }, HOME.waiting(overview.blockedBy.detail))
-          : null
+        enabled && overview.autopilot.pause
+          ? h(
+              "div",
+              {
+                class: `notice ${overview.autopilot.pause.needsUser ? "bad" : "warn"}`,
+                role: "status"
+              },
+              HOME.selfPaused(overview.autopilot.pause.detail, overview.autopilot.pause.needsUser)
+            )
+          : enabled && overview.blockedBy
+            ? h("p", { class: "muted" }, HOME.waiting(overview.blockedBy.detail))
+            : null
       ),
       h(
         "section",

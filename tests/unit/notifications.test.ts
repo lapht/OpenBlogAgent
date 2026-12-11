@@ -268,7 +268,8 @@ describe("configuration", () => {
       "awaiting_approval",
       "needs_review",
       "failed",
-      "budget_exceeded"
+      "budget_exceeded",
+      "autopilot_attention"
     ]);
     expect(config.OPENBLOG_NOTIFY_FORMAT).toBe("generic");
     expect(config.OPENBLOG_NOTIFY_WEBHOOK_URL).toBeUndefined();

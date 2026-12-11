@@ -105,8 +105,8 @@ export interface WorkflowDecisionRecord {
   createdAt: string;
 }
 
-/** `resume` and `discard` are taken by the autopilot only (ADR-058). */
-export type WorkflowDecisionAction = "reject" | "revise" | "resume" | "discard";
+/** `resume`, `discard` (ADR-058) and `unpublish` (ADR-059) are taken by the autopilot only. */
+export type WorkflowDecisionAction = "reject" | "revise" | "resume" | "discard" | "unpublish";
 
 export type WorkflowStepStatus = "succeeded" | "failed";
 

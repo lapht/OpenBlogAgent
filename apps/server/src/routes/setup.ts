@@ -170,6 +170,16 @@ export function registerSetupRoutes(
           `The last automatic call failed: ${last.detail ?? last.reason ?? "unknown error"}.`
         );
       }
+      const pause = scheduler?.autopilot?.pause ?? null;
+      if (pause?.needsUser) {
+        problems.push(`The autopilot is paused until you fix this: ${pause.detail}.`);
+      }
+      const reverted = scheduler?.autopilot?.reverted ?? [];
+      if (reverted.length > 0) {
+        problems.push(
+          `${reverted.length} published article${reverted.length === 1 ? " was" : "s were"} set back to draft because the page did not show it; approve ${reverted.length === 1 ? "it" : "them"} again once the blog works.`
+        );
+      }
       if (scheduler?.blockedBy?.reason === "max_cost_per_month") {
         problems.push("This month's budget is used up: the next article waits for next month.");
       }
@@ -179,6 +189,8 @@ export function registerSetupRoutes(
           enabled: config.OPENBLOG_SCHEDULER_ENABLED,
           /** Unattended: candidates, revisions, resumes and discards need nobody (ADR-058). */
           unattended: config.OPENBLOG_AUTOPILOT,
+          /** Paused by its self-protection (ADR-059): why, since when, the last probe. */
+          pause: scheduler?.autopilot?.pause ?? null,
           intervalMinutes: config.OPENBLOG_SCHEDULE_INTERVAL_MINUTES,
           policy: config.OPENBLOG_PUBLICATION_POLICY
         },

@@ -176,6 +176,25 @@ export class GhostPublisher implements IPublisher {
     return { detail: "Admin API key accepted; posts can be read" };
   }
 
+  /** Sets the post with this slug back to draft; throws when it is missing or the update fails. */
+  async unpublish(slug: string): Promise<{ detail: string }> {
+    const base = ghostAdminBase(this.config.endpoint);
+    const existing = await this.findBySlug(base, slug);
+    if (!existing) {
+      throw new GhostRequestError("not_found", `No Ghost post with slug "${slug}"`);
+    }
+    await ghostFetch(
+      `${base}/posts/${existing.id}/`,
+      {
+        method: "PUT",
+        headers: this.headers(),
+        body: JSON.stringify({ posts: [{ status: "draft", updated_at: existing.updated_at }] })
+      },
+      { timeoutMs: this.config.timeoutMs }
+    );
+    return { detail: `Post ${existing.id} set back to draft` };
+  }
+
   /** Read-only lookup used by the duplicate policy; failures are thrown to the caller. */
   async findExisting(article: Pick<PublishArticle, "slug">): Promise<ExistingPost | null> {
     const found = await this.findBySlug(ghostAdminBase(this.config.endpoint), article.slug);

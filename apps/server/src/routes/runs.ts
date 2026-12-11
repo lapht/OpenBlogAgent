@@ -154,7 +154,7 @@ const runDetails = {
       items: {
         type: "object",
         properties: {
-          action: { type: "string", enum: ["reject", "revise", "resume", "discard"] },
+          action: { type: "string", enum: ["reject", "revise", "resume", "discard", "unpublish"] },
           actor: { type: "string" },
           note: { type: "string", description: "The reason, or the feedback for the writer." },
           createdAt: { type: "string" }

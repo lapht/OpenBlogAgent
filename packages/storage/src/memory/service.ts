@@ -316,6 +316,35 @@ export class MemoryService {
     });
   }
 
+  /**
+   * A published run whose post failed the post-publish check and was set back to draft: it waits
+   * for `approve` again (`awaiting_approval`), with the reason recorded (ADR-059).
+   */
+  async revertPublication(params: DecisionParams): Promise<void> {
+    this.runInTransaction(() => {
+      const now = new Date().toISOString();
+      this.decisionRepository.append({
+        id: randomUUID(),
+        workflowId: params.workflowId,
+        action: "unpublish",
+        actor: params.actor,
+        note: params.note,
+        createdAt: now
+      });
+      this.workflowRepository.updateStatus(
+        params.workflowId,
+        "awaiting_approval",
+        now,
+        params.note,
+        {
+          errorCode: "post_publish_check_failed",
+          failedStep: "verify"
+        }
+      );
+      this.articleRepository.markUnpublished(params.workflowId);
+    });
+  }
+
   /** Records that a failed or interrupted run is being resumed by the autopilot, and why. */
   async recordResume(params: DecisionParams): Promise<void> {
     this.decisionRepository.append({

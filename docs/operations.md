@@ -157,7 +157,7 @@ With `OPENBLOG_EMBEDDINGS_PROVIDER` set to `ollama` or `openai-compatible` (defa
 
 ## Notifications
 
-With `OPENBLOG_NOTIFY_WEBHOOK_URL` set, OpenBlogAgent posts a message when a run ends in a state that needs a person, so scheduled runs do not wait unseen. One message is sent for each occurrence of each configured event (`OPENBLOG_NOTIFY_EVENTS`), after the outcome is stored: `awaiting_approval`, `needs_review`, `failed` (a failed step or publisher), `budget_exceeded`, and optionally `published`, `duplicate` and `schedule_limit_reached` (a daily run or cost limit stopped `schedule run-once`; the time window does not notify). A `resume` or `revise` that ends again in one of these states sends a new message; `approve` and `reject` are human actions and send nothing.
+With `OPENBLOG_NOTIFY_WEBHOOK_URL` set, OpenBlogAgent posts a message when a run ends in a state that needs a person, so scheduled runs do not wait unseen. One message is sent for each occurrence of each configured event (`OPENBLOG_NOTIFY_EVENTS`), after the outcome is stored: `awaiting_approval`, `needs_review`, `failed` (a failed step or publisher), `budget_exceeded`, and optionally `published`, `duplicate` and `schedule_limit_reached` (a daily run or cost limit stopped `schedule run-once`; the time window does not notify). A `resume` or `revise` that ends again in one of these states sends a new message; `approve` and `reject` are human actions and send nothing. With the autopilot on (ADR-059) only `published` (when configured) and `autopilot_attention` are sent: the latter, once per problem, when the autopilot paused itself for something only the user can fix (a rejected key, refused blog credentials) or the monthly budget is used up.
 
 The default body is JSON with a stable shape (fields are only added):
 
@@ -206,6 +206,17 @@ With `OPENBLOG_AUTOPILOT=true` (the setup wizard's Start button sets it with `OP
 - while a failed run waits for its resume, no new article is started (`limit_reached`, `waiting_for_retry`): an outage does not burn a candidate per call;
 - with no `accepted` candidate, the best `new` one is accepted by `autopilot` (with the model's proposal when there is one);
 - a new run that fails the checks is revised at once; when it is discarded, or stops as a duplicate, the next candidate takes the slot (up to three in one call). The candidate of a discarded run is dropped with the reason.
+
+#### Self-protection
+
+Unattended, the autopilot protects the user's wallet and blog by itself (ADR-059):
+
+- **Monthly budget**: `OPENBLOG_MAX_COST_PER_MONTH` (the wizard's budget) stops everything, revisions and resumes included, until the 1st of the next month in the schedule's time zone; the user is notified once per month.
+- **Anomaly pause**: the autopilot pauses itself (`limit_reached`, `autopilot_paused`) when the AI service refuses the key, is unavailable, the blog refuses the credentials, `OPENBLOG_AUTOPILOT_PAUSE_AFTER_FAILURES` runs failed in a row (default 3), or an article cost over twice the average of the latest five. At every call while paused it probes: one tiny prompt to the provider and, for the blog or repeated failures, the publisher's read-only connection test. When the probe succeeds it resumes by itself and picks up the stopped run. A cost spike waits a day before probing.
+- **Post-publish check**: after a post goes live on WordPress or Ghost its public address is read through the safe fetcher (three attempts over about 40 seconds); if it does not answer `200` with the article's title, the post is set back to draft, the run returns to `awaiting_approval` (`error_code` `post_publish_check_failed`, decision `unpublish` by `autopilot`) and the status page lists it; approving it again republishes it. The cover image will be checked once articles have one (#137). Markdown files have no page to check.
+- **Notifications only when the user must act**: an `autopilot_attention` webhook message (new default event) for a rejected key, refused blog credentials or the monthly budget, once per problem, plus a banner on the status page. Routine run events (`needs_review`, `failed`, `awaiting_approval`, `duplicate`, the daily limits) are not sent while the autopilot is on; `published` still is when configured.
+
+The pause and the reverted posts are in `GET /schedule/status` (`autopilot`) and `GET /overview` (`autopilot.pause`, `problems`).
 
 The publication policy still decides what a passing article does: the wizard's "publish automatically" is `publish_if_gate_passes`; with `draft` the autopilot leaves drafts on the blog and moves on. An article that failed the checks is never published. Every decision is recorded on the run with the actor `autopilot` (`resume`, `revise`, `discard`; the dashboard's run page lists them) and summarized in the call's `detail`; the status page shows the latest ones. Pause and Resume on the status page switch `OPENBLOG_SCHEDULER_ENABLED`. With the autopilot off everything works as described above.
 
