@@ -291,6 +291,14 @@ export const envSchema = z.object({
   ),
   /** The server runs `schedule run-once` by itself every interval (ADR-055). Off until set up. */
   OPENBLOG_SCHEDULER_ENABLED: envBoolean(false),
+  /**
+   * Unattended mode (ADR-058): the scheduler picks candidates itself, revises articles that fail the
+   * checks, resumes failed runs and discards what it cannot fix, so nothing waits for a person. The
+   * wizard's Start button turns it on. Off: candidates need accepting and runs need a person.
+   */
+  OPENBLOG_AUTOPILOT: envBoolean(false),
+  /** With the autopilot: automatic revisions of an article that fails the checks before it is discarded. */
+  OPENBLOG_AUTOPILOT_MAX_REVISIONS: z.coerce.number().int().min(0).max(5).default(2),
   /** Minutes between two calls of the server's scheduler. */
   OPENBLOG_SCHEDULE_INTERVAL_MINUTES: z.coerce.number().int().min(5).default(60),
 

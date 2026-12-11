@@ -5,13 +5,21 @@ import type { EnvSchema } from "@openblog/config";
 import type { ArticleGenerationWorkflow, ArticleWorkflowResult, MemoryPort } from "@openblog/graph";
 import type { ILogger } from "@openblog/logger";
 import type { Notifier } from "@openblog/notify";
-import type { CandidateRecord, SchedulerRunRecord, SchedulerStore } from "@openblog/storage";
+import type {
+  AutopilotStore,
+  CandidateRecord,
+  SchedulerRunRecord,
+  SchedulerStore
+} from "@openblog/storage";
 import { articleBriefSchema, formatBriefIssues } from "@openblog/types";
 
+import { AUTOPILOT_ACTOR, createAutopilot, type AutopilotEvent } from "./autopilot";
 import type { CollectOutcome, ResearchService } from "./research";
 
 const LOCK_NAME = "schedule-run-once";
 const DAY_MS = 86_400_000;
+/** Candidates the autopilot tries in one call when the earlier ones are discarded or duplicates. */
+const AUTOPILOT_CANDIDATES_PER_CALL = 3;
 
 export type LimitReason =
   | "outside_window"
@@ -21,11 +29,21 @@ export type LimitReason =
   | "max_posts_per_week"
   | "max_runs_per_day"
   | "max_cost_per_day"
-  | "max_cost_per_month";
+  | "max_cost_per_month"
+  | "waiting_for_retry";
 
 /** Reasons that are the normal shape of a schedule, not news: no notification. */
 const ROUTINE_LIMITS: readonly LimitReason[] = [
   "outside_window",
+  "not_publishing_day",
+  "before_publish_time",
+  "already_ran_today",
+  "max_posts_per_week",
+  "waiting_for_retry"
+];
+
+/** Limits that only pace new articles: the autopilot still finishes the runs it started. */
+const RHYTHM_LIMITS: readonly LimitReason[] = [
   "not_publishing_day",
   "before_publish_time",
   "already_ran_today",
@@ -75,10 +93,18 @@ interface Common {
   recovered: string[];
   /** Present when `collect` was asked for. */
   collected?: CollectOutcome["counts"];
+  /** With `OPENBLOG_AUTOPILOT`: what the autopilot decided during the call (ADR-058). */
+  autopilot?: AutopilotEvent[];
 }
 
 export type RunOnceOutcome =
-  | (Common & { status: "ran"; candidate: CandidateRecord; result: ArticleWorkflowResult })
+  | (Common & {
+      status: "ran";
+      candidate: CandidateRecord;
+      result: ArticleWorkflowResult;
+      /** The run's stored status at the end of the call (`discarded` after the autopilot gave up). */
+      runStatus: string;
+    })
   | (Common & { status: "nothing_to_do" })
   | (Common & { status: "limit_reached"; reason: LimitReason; detail: string })
   | { status: "locked"; owner: string; expiresAt: string; recovered: string[] };
@@ -131,6 +157,8 @@ export interface SchedulerServiceOptions {
   workflow: ArticleGenerationWorkflow;
   memory?: MemoryPort;
   logger: ILogger;
+  /** The runs the autopilot looks after; without it `OPENBLOG_AUTOPILOT` has no effect. */
+  autopilotStore?: AutopilotStore;
   /** Told when a daily limit stops a run; the notifier decides whether it sends that event. */
   notifier?: Notifier;
   /** The clock for the lock, the limits and the window (tests). */
@@ -152,6 +180,18 @@ export function inWindow(window: string, now: Date): boolean {
 export function createSchedulerService(options: SchedulerServiceOptions): SchedulerService {
   const { config, store, research, workflow, memory, logger } = options;
   const clock = options.clock ?? (() => new Date());
+  const autopilot =
+    config.OPENBLOG_AUTOPILOT && options.autopilotStore && memory
+      ? createAutopilot({
+          workflow,
+          store: options.autopilotStore,
+          memory,
+          research,
+          logger,
+          maxRevisions: config.OPENBLOG_AUTOPILOT_MAX_REVISIONS,
+          clock
+        })
+      : undefined;
 
   /**
    * When the next article may be started on the publishing days and time; null without them
@@ -265,11 +305,12 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
     if ("collected" in outcome && outcome.collected) {
       base.collected = { ...outcome.collected };
     }
+    const events = "autopilot" in outcome ? (outcome.autopilot ?? []) : [];
     switch (outcome.status) {
       case "ran":
         base.candidateId = outcome.candidate.id;
         base.workflowId = outcome.result.workflowId ?? null;
-        base.runStatus = outcome.result.status;
+        base.runStatus = outcome.runStatus;
         break;
       case "limit_reached":
         base.reason = outcome.reason;
@@ -283,6 +324,11 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
         base.detail =
           outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
         break;
+    }
+    if (events.length > 0 && base.detail === null) {
+      base.detail = events
+        .map((event) => `autopilot ${event.action.replace(/_/g, " ")}: ${event.detail}`)
+        .join("; ");
     }
     try {
       store.recordRun(base);
@@ -337,6 +383,27 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
     }
   };
 
+  /**
+   * The best accepted candidate. With the autopilot and none accepted, the best new one is
+   * accepted on the spot, with the model's proposal when it has one (ADR-058).
+   */
+  function nextCandidate(events: AutopilotEvent[]): CandidateRecord | undefined {
+    const [accepted] = research.list({ status: "accepted", limit: 1 });
+    if (accepted || !autopilot) return accepted;
+    const [best] = research.list({ status: "new", limit: 1 });
+    if (!best) return undefined;
+    const chosen = research.accept(best.id, {
+      by: AUTOPILOT_ACTOR,
+      useEnrichment: Boolean(best.enrichment)
+    });
+    events.push({
+      action: "accepted",
+      candidateId: chosen.id,
+      detail: `${chosen.title} (score ${chosen.score})`
+    });
+    return chosen;
+  }
+
   async function runOnce({ collect = false }: RunOnceOptions): Promise<RunOnceOutcome> {
     // Unique per call, so two calls in one process exclude each other like two processes do.
     const owner = options.owner ?? `${os.hostname()}:${process.pid}:${randomUUID().slice(0, 8)}`;
@@ -359,7 +426,14 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
       const collected = collect ? (await research.collect()).counts : undefined;
       const common: Common = { recovered, ...(collected ? { collected } : {}) };
 
+      const events: AutopilotEvent[] = [];
+      if (autopilot) common.autopilot = events;
+
       const limit = limitHit(clock());
+      // The rhythm paces new articles only; the autopilot still finishes what it started.
+      if (autopilot && (!limit || RHYTHM_LIMITS.includes(limit.reason))) {
+        await autopilot.sweep(events);
+      }
       if (limit) {
         logger.info("Scheduler limit reached", limit);
         // Waiting for the window or the next publishing day is the normal state, not news.
@@ -375,38 +449,71 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
         }
         return { ...common, status: "limit_reached", ...limit };
       }
-
-      const [candidate] = research.list({ status: "accepted", limit: 1 });
-      if (!candidate) {
-        logger.info("Nothing accepted to generate");
-        return { ...common, status: "nothing_to_do" };
+      // A failed run waiting for its resume (an outage, most likely) holds new articles back, so an
+      // outage does not burn one candidate per call.
+      const waiting = options.autopilotStore
+        ?.pending()
+        .find((run) => run.status !== "needs_review");
+      if (autopilot && waiting) {
+        const detail = `Run ${waiting.workflowId} failed and is resumed${waiting.nextRetryAt ? ` from ${waiting.nextRetryAt}` : " at the next call"}`;
+        logger.info("Autopilot waits for a failed run", { workflowId: waiting.workflowId });
+        return { ...common, status: "limit_reached", reason: "waiting_for_retry", detail };
       }
 
-      const brief = articleBriefSchema.safeParse({
-        ...candidate.brief,
-        topic: candidate.title,
-        // The page the candidate was found on grounds the article unless the brief names others.
-        sources: (candidate.brief?.sources as string[] | undefined) ?? [candidate.url]
-      });
-      if (!brief.success) {
-        throw new Error(
-          `The stored brief of candidate ${candidate.id} is invalid: ${formatBriefIssues(brief.error)}`
-        );
-      }
+      let last: Extract<RunOnceOutcome, { status: "ran" }> | undefined;
+      const tries = autopilot ? AUTOPILOT_CANDIDATES_PER_CALL : 1;
+      for (let attempt = 0; attempt < tries; attempt += 1) {
+        const candidate = nextCandidate(events);
+        if (!candidate) break;
 
-      // Registered and marked first: a crash during the run leaves a resumable run, never a
-      // candidate that would be picked again.
-      const pending = await workflow.begin(brief.data);
-      if (pending.workflowId) {
-        research.markUsed(candidate.id, pending.workflowId);
+        const brief = articleBriefSchema.safeParse({
+          ...candidate.brief,
+          topic: candidate.title,
+          // The page the candidate was found on grounds the article unless the brief names others.
+          sources: (candidate.brief?.sources as string[] | undefined) ?? [candidate.url]
+        });
+        if (!brief.success) {
+          const detail = `The stored brief of candidate ${candidate.id} is invalid: ${formatBriefIssues(brief.error)}`;
+          if (!autopilot) throw new Error(detail);
+          research.drop(candidate.id, { by: AUTOPILOT_ACTOR, reason: detail });
+          continue;
+        }
+
+        // Registered and marked first: a crash during the run leaves a resumable run, never a
+        // candidate that would be picked again.
+        const pending = await workflow.begin(brief.data);
+        if (pending.workflowId) {
+          research.markUsed(candidate.id, pending.workflowId);
+        }
+        logger.info("Scheduler started a run", {
+          candidateId: candidate.id,
+          score: candidate.score,
+          workflowId: pending.workflowId
+        });
+        if (!autopilot || !pending.workflowId) {
+          const result = await pending.execute();
+          return { ...common, status: "ran", candidate, result, runStatus: result.status };
+        }
+
+        options.autopilotStore!.register(pending.workflowId, candidate.id, clock());
+        const driven = await autopilot.drive(pending.workflowId, () => pending.execute(), events);
+        if (!driven.result) {
+          // The provider or the store failed: the run is failed and resumed later; the call fails.
+          throw driven.error;
+        }
+        last = {
+          ...common,
+          status: "ran",
+          candidate,
+          result: driven.result,
+          runStatus: driven.status
+        };
+        // A discarded run or a duplicate published nothing: the next candidate takes the slot.
+        if (driven.status !== "discarded" && driven.status !== "duplicate") break;
       }
-      logger.info("Scheduler started a run", {
-        candidateId: candidate.id,
-        score: candidate.score,
-        workflowId: pending.workflowId
-      });
-      const result = await pending.execute();
-      return { ...common, status: "ran", candidate, result };
+      if (last) return last;
+      logger.info("Nothing accepted to generate");
+      return { ...common, status: "nothing_to_do" };
     } finally {
       store.releaseLock(LOCK_NAME, owner);
     }

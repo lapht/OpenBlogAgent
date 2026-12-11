@@ -763,7 +763,7 @@ function startStep(view: StepView): HTMLElement {
   const launch = h("button", { type: "button", class: "primary" }, text.launch);
   launch.addEventListener("click", () => {
     launch.disabled = true;
-    save(view, { OPENBLOG_SCHEDULER_ENABLED: "true" })
+    save(view, { OPENBLOG_SCHEDULER_ENABLED: "true", OPENBLOG_AUTOPILOT: "true" })
       .then(() => view.context.api.completeSetup())
       .then(() => view.context.navigate("#/"))
       .catch((error: unknown) => {

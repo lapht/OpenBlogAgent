@@ -304,6 +304,7 @@ export type ReviewErrorCode =
   | "not_found"
   | "already_published"
   | "already_rejected"
+  | "already_discarded"
   | "invalid_state"
   | "invalid_input";
 
@@ -328,6 +329,15 @@ export interface RejectResult {
   status: "rejected";
   workflowId: string;
 }
+
+export interface DiscardInput {
+  /** Who gives up on the run (the autopilot); recorded with the time. */
+  discardedBy: string;
+  reason: string;
+}
+
+/** The run states the autopilot can give up on (ADR-058). */
+const DISCARDABLE_STATUSES = ["needs_review", "failed", "interrupted", "awaiting_approval"];
 
 export interface ReviseInput {
   /** Who asks for the revision; recorded with the time. */
@@ -360,11 +370,23 @@ export interface ArticleGenerationWorkflow {
    * run again under the usual policy. The check is done before this returns, the run in `execute`.
    */
   revise(workflowId: string, input: ReviseInput): Promise<PendingRun>;
+  /**
+   * Closes a run that did not publish as `discarded` (terminal), keeping the reason (ADR-058). Its
+   * stored article can no longer be approved and the run can no longer be resumed.
+   */
+  discard(
+    workflowId: string,
+    input: DiscardInput
+  ): Promise<{ status: "discarded"; workflowId: string }>;
   resume(workflowId: string, options?: { force?: boolean }): Promise<ArticleWorkflowResult>;
 }
 
 export type WorkflowResumeErrorCode =
-  "memory_unavailable" | "not_found" | "already_published" | "already_rejected";
+  | "memory_unavailable"
+  | "not_found"
+  | "already_published"
+  | "already_rejected"
+  | "already_discarded";
 
 /** Thrown when a run cannot be resumed; nothing is executed or changed. */
 export class WorkflowResumeError extends Error {
@@ -1652,6 +1674,42 @@ export function createArticleGenerationWorkflow(
       });
     },
 
+    async discard(workflowId: string, input: DiscardInput) {
+      const reason = input.reason.trim();
+      if (!reason) {
+        throw new ReviewError("invalid_input", "Discarding a run needs a reason");
+      }
+      if (!memory?.discardWorkflow) {
+        throw new ReviewError("memory_unavailable", "Discarding a run requires the SQLite store");
+      }
+      const stored = await memory.loadWorkflow(workflowId);
+      if (!stored) {
+        throw new ReviewError("not_found", `Workflow ${workflowId} was not found`);
+      }
+      if (!DISCARDABLE_STATUSES.includes(stored.status)) {
+        throw new ReviewError(
+          stored.status === "published"
+            ? "already_published"
+            : stored.status === "rejected"
+              ? "already_rejected"
+              : stored.status === "discarded"
+                ? "already_discarded"
+                : "invalid_state",
+          `Workflow ${workflowId} is ${stored.status} and cannot be discarded`
+        );
+      }
+      const discardWorkflow = memory.discardWorkflow.bind(memory);
+      return inRun(workflowId, stored.steps, async () => {
+        await discardWorkflow({ workflowId, actor: input.discardedBy, note: reason });
+        logger.warn("Article run discarded", {
+          workflowId,
+          discardedBy: input.discardedBy,
+          reason
+        });
+        return { status: "discarded" as const, workflowId };
+      });
+    },
+
     async revise(workflowId: string, input: ReviseInput): Promise<PendingRun> {
       const feedback = input.feedback.trim();
       if (!feedback) {
@@ -1740,6 +1798,12 @@ export function createArticleGenerationWorkflow(
         throw new WorkflowResumeError(
           "already_rejected",
           `Workflow ${workflowId} was rejected and cannot be resumed`
+        );
+      }
+      if (stored.status === "discarded") {
+        throw new WorkflowResumeError(
+          "already_discarded",
+          `Workflow ${workflowId} was discarded and cannot be resumed`
         );
       }
 

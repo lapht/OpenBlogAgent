@@ -154,7 +154,7 @@ const runDetails = {
       items: {
         type: "object",
         properties: {
-          action: { type: "string", enum: ["reject", "revise"] },
+          action: { type: "string", enum: ["reject", "revise", "resume", "discard"] },
           actor: { type: "string" },
           note: { type: "string", description: "The reason, or the feedback for the writer." },
           createdAt: { type: "string" }
@@ -177,6 +177,7 @@ const REVIEW_STATUS: Record<string, number> = {
   not_found: 404,
   already_published: 409,
   already_rejected: 409,
+  already_discarded: 409,
   invalid_state: 409,
   invalid_input: 400,
   memory_unavailable: 503
@@ -485,6 +486,13 @@ export async function registerRunRoutes(
       }
       if (run.status === "rejected") {
         throw new ApiError(409, "already_rejected", `Run ${id} was rejected and cannot be resumed`);
+      }
+      if (run.status === "discarded") {
+        throw new ApiError(
+          409,
+          "already_discarded",
+          `Run ${id} was discarded by the autopilot and cannot be resumed`
+        );
       }
       if (inFlight.has(id)) {
         throw new ApiError(409, "already_running", `Run ${id} is already queued or running`);

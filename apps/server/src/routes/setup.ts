@@ -177,6 +177,8 @@ export function registerSetupRoutes(
         setupCompleted: application.access?.status().setupCompleted ?? false,
         autopilot: {
           enabled: config.OPENBLOG_SCHEDULER_ENABLED,
+          /** Unattended: candidates, revisions, resumes and discards need nobody (ADR-058). */
+          unattended: config.OPENBLOG_AUTOPILOT,
           intervalMinutes: config.OPENBLOG_SCHEDULE_INTERVAL_MINUTES,
           policy: config.OPENBLOG_PUBLICATION_POLICY
         },
@@ -185,6 +187,11 @@ export function registerSetupRoutes(
         blockedBy: scheduler?.blockedBy ?? null,
         lastCall: last ?? null,
         acceptedWaiting: scheduler?.acceptedWaiting ?? 0,
+        // What the autopilot decided lately (accepted, revised, resumed, discarded), newest first.
+        autopilotActivity: (scheduler?.recentRuns ?? [])
+          .filter((call) => call.detail?.includes("autopilot "))
+          .slice(0, 5)
+          .map((call) => ({ at: call.startedAt, detail: call.detail })),
         recentRuns: runs.map((run) => ({
           workflowId: run.workflowId,
           topic: run.topic,

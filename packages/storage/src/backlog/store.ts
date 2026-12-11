@@ -323,6 +323,29 @@ export class TopicBacklogStore {
     return this.mustGet(candidate.id);
   }
 
+  /**
+   * Drops a `used` candidate whose run the autopilot discarded, keeping the run it started and the
+   * reason. Like any dropped candidate it is never offered as `new` again; a person may accept it.
+   */
+  retire(
+    idOrPrefix: string,
+    decision: { by: string; reason: string; now?: Date }
+  ): CandidateRecord {
+    const candidate = this.get(idOrPrefix);
+    if (candidate.status !== "used") {
+      throw new BacklogError("invalid_state", "Only a candidate that started a run is retired");
+    }
+    const now = (decision.now ?? new Date()).toISOString();
+    this.db
+      .prepare(
+        `UPDATE topic_candidates
+         SET status = 'dropped', decided_by = ?, decision_note = ?, decided_at = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(decision.by, decision.reason, now, now, candidate.id);
+    return this.mustGet(candidate.id);
+  }
+
   /** Stores the model's proposal for a candidate (replacing an earlier one). Status and score are untouched. */
   setEnrichment(idOrPrefix: string, enrichment: CandidateEnrichment): CandidateRecord {
     const candidate = this.get(idOrPrefix);

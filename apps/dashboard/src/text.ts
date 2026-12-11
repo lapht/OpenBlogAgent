@@ -166,6 +166,7 @@ export const HOME = {
   waiting: (detail: string) => `Waiting: ${detail}`,
   problems: "Needs your attention",
   allGood: "Nothing needs your attention.",
+  activity: "What the autopilot decided",
   recent: "Latest articles",
   none: "No articles yet.",
   wizard: "Open the setup wizard"

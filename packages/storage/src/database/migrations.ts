@@ -285,6 +285,21 @@ const migrations: Migration[] = [
         expires_at TEXT NOT NULL
       );
     `);
+  },
+
+  // v16: the runs the autopilot started, with the revisions and resumes it spent (ADR-058).
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS autopilot_runs (
+        workflow_id TEXT PRIMARY KEY,
+        candidate_id TEXT,
+        revisions INTEGER NOT NULL DEFAULT 0,
+        resume_attempts INTEGER NOT NULL DEFAULT 0,
+        next_retry_at TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (workflow_id) REFERENCES workflows(id) ON DELETE CASCADE
+      );
+    `);
   }
 ];
 
