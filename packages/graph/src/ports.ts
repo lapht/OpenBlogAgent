@@ -156,6 +156,31 @@ export interface StoredRunArticle {
   } | null;
   /** The latest quality gate result; null when the gate did not run. */
   quality: { passed: boolean; violations: StoredViolation[] } | null;
+  /** The latest claim check (ADR-064); null when the run had no sources or the check is off. */
+  verification: StoredVerification | null;
+}
+
+/** One claim of a verification report. */
+export interface StoredClaim {
+  claim: string;
+  verdict: "supported" | "unsupported" | "contradicted";
+  /** 1-based number of the source; null when none backs or contradicts it. */
+  source: number | null;
+  url: string | null;
+  excerpt: string | null;
+}
+
+/** The verification report of a run (ADR-064). */
+export interface StoredVerification {
+  checkedAt: string;
+  /** Claims the first check found in the article as written. */
+  checked: number;
+  /** Sources the claims were checked against. */
+  sources: number;
+  /** The claims of the final article with their verdicts. */
+  claims: StoredClaim[];
+  /** Claims the sources did not back at first, which were rewritten or removed. */
+  corrected: StoredClaim[];
 }
 
 /** Workflow bookkeeping. Implemented by `MemoryService` in the storage package. */

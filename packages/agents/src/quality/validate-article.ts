@@ -33,7 +33,9 @@ export type ViolationCode =
   | "tutorial_steps_missing"
   | "comparison_table_missing"
   | "list_items_too_few"
-  | "analysis_sources_too_few";
+  | "analysis_sources_too_few"
+  | "citation_unknown"
+  | "claim_unsupported";
 
 export interface ArticleViolation {
   code: ViolationCode;
@@ -138,6 +140,13 @@ export interface ArticleValidationInput {
   internalLinks?: { urls: string[]; origins?: string[] };
   /** The article type; enables its extra rules (ADR-063). */
   articleType?: ArticleType;
+  /**
+   * The sources in the order of their citation numbers (`[1]` is the first), each with the
+   * addresses it is known by; enables the citation rules (ADR-064). Defaults to one per `sources`.
+   */
+  numberedSources?: string[][];
+  /** Claims the fact-check left unsupported or contradicted (ADR-064); each is an error. */
+  unsupportedClaims?: string[];
 }
 
 /** Ordered list items a tutorial needs; numbered items a list article needs. */
@@ -293,16 +302,26 @@ export function validateArticle(
     }
   }
 
+  const numbered = (input.numberedSources ?? (input.sources ?? []).map((url) => [url])).map(
+    (addresses) => addresses.map(urlIdentity)
+  );
+  const cited = citedSources(prose, numbered);
   if (input.sources && input.sources.length > 0) {
     const allowed = new Set(
       [...input.sources, ...(input.internalLinks?.urls ?? [])].map(urlIdentity)
     );
     const linked = [...new Set(extractUrls(prose))];
     const invented = linked.filter((url) => !allowed.has(urlIdentity(url)));
-    if (!linked.some((url) => input.sources!.map(urlIdentity).includes(urlIdentity(url)))) {
+    if (cited.indexes.size === 0) {
       add(
         "references_missing",
-        `The article does not link to any of its sources; list the ones you used in a references section: ${input.sources.join(", ")}.`
+        `The article cites none of its sources; after each fact taken from a source, cite it with its number in square brackets, from [1] to [${numbered.length}].`
+      );
+    }
+    if (cited.unknown.length > 0) {
+      add(
+        "citation_unknown",
+        `The article cites sources that do not exist: ${cited.unknown.map((n) => `[${n}]`).join(", ")}; the sources go from [1] to [${numbered.length}].`
       );
     }
     if (invented.length > 0) {
@@ -311,6 +330,16 @@ export function validateArticle(
         `The article links to addresses that are not among its sources: ${invented.slice(0, 3).join(", ")}. Link only to ${input.sources.join(", ")}.`
       );
     }
+  }
+
+  if (input.unsupportedClaims && input.unsupportedClaims.length > 0) {
+    add(
+      "claim_unsupported",
+      `The sources do not support these claims; remove them or state only what the sources say: ${input.unsupportedClaims
+        .slice(0, 8)
+        .map((claim) => `"${claim}"`)
+        .join("; ")}.`
+    );
   }
 
   if (input.internalLinks) {
@@ -338,7 +367,11 @@ export function validateArticle(
   }
 
   if (input.articleType) {
-    typeRules(input.articleType, { prose, headings, sources: input.sources ?? [] }, add);
+    typeRules(
+      input.articleType,
+      { prose, headings, sources: input.sources ?? [], cited: cited.indexes.size },
+      add
+    );
   }
 
   const repeated = findRepeatedParagraph(prose, config.minRepeatedParagraphWords);
@@ -352,7 +385,7 @@ export function validateArticle(
 /** The extra rules of an article type (ADR-063); code blocks are already out of `prose`. */
 function typeRules(
   type: ArticleType,
-  article: { prose: string; headings: Heading[]; sources: string[] },
+  article: { prose: string; headings: Heading[]; sources: string[]; cited: number },
   add: (code: ViolationCode, message: string) => void
 ): void {
   const lines = article.prose.split(/\r?\n/);
@@ -416,15 +449,10 @@ function typeRules(
     case "analysis": {
       const offered = new Set(article.sources.map(urlIdentity));
       if (offered.size < 2) return;
-      const cited = new Set(
-        extractUrls(article.prose)
-          .map(urlIdentity)
-          .filter((url) => offered.has(url))
-      );
-      if (cited.size < 2) {
+      if (article.cited < 2) {
         add(
           "analysis_sources_too_few",
-          `An analysis must link to at least two different sources; it links to ${cited.size}.`
+          `An analysis must cite at least two different sources; it cites ${article.cited}.`
         );
       }
       return;
@@ -433,6 +461,29 @@ function typeRules(
       // Its rule is the higher H2 minimum, checked with the other heading rules.
       return;
   }
+}
+
+/**
+ * The sources the prose cites, by index: a `[n]` marker or a link to one of its addresses. Markers
+ * beyond the list are `unknown`; Markdown link text such as `[1](url)` is not a marker.
+ */
+function citedSources(
+  prose: string,
+  numbered: string[][]
+): { indexes: Set<number>; unknown: number[] } {
+  const indexes = new Set<number>();
+  const unknown = new Set<number>();
+  const withoutCode = prose.replace(/`[^`]*`/g, "");
+  for (const match of withoutCode.matchAll(/(?<!\[)\[(\d{1,2})\](?![(:\]])/g)) {
+    const n = Number(match[1]);
+    if (n >= 1 && n <= numbered.length) indexes.add(n - 1);
+    else if (numbered.length > 0) unknown.add(n);
+  }
+  const linked = new Set(extractUrls(prose).map(urlIdentity));
+  numbered.forEach((addresses, index) => {
+    if (addresses.some((address) => linked.has(address))) indexes.add(index);
+  });
+  return { indexes, unknown: [...unknown].sort((a, b) => a - b) };
 }
 
 /** Renders violations as a bullet list to put in a regeneration prompt. */

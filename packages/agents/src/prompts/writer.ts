@@ -57,7 +57,7 @@ export function buildWriterPrompt(
     ...briefLines(brief, ["audience", "tone", "keywords", "notes"]),
     ...writerTypeLines(brief?.articleType),
     ...sourceNoteLines(sources),
-    ...referenceRequirementLines(sources, brief?.language),
+    ...referenceRequirementLines(sources),
     ...internalLinkLines(internalLinks)
   ];
   const head =

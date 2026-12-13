@@ -109,6 +109,7 @@ describe("article workflow with fake ports", () => {
       "duplicate_check:succeeded",
       "quality:succeeded",
       "classification:succeeded",
+      "finish:succeeded",
       "publisher:succeeded"
     ]);
     expect(prompts[0]).toContain("Fake topic");

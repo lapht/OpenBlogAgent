@@ -1,4 +1,11 @@
-import { ApiError, type RunArticle, type RunDetails, type RunStep } from "../api.js";
+import {
+  ApiError,
+  type CheckedClaim,
+  type RunArticle,
+  type RunDetails,
+  type RunStep,
+  type Verification
+} from "../api.js";
 import { errorBox, errorMessage, withBusy, type ViewContext } from "../context.js";
 import { h, replaceChildren } from "../dom.js";
 import { renderMarkdown } from "../markdown.js";
@@ -101,6 +108,101 @@ function briefFacts(brief: Record<string, unknown> | null): HTMLElement | null {
   ]);
 }
 
+const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+const VERDICT_LABELS: Record<CheckedClaim["verdict"], string> = {
+  supported: "Supported",
+  unsupported: "Not in the sources",
+  contradicted: "Contradicted"
+};
+
+function claimRow(claim: CheckedClaim): HTMLElement {
+  return h(
+    "tr",
+    { "data-verdict": claim.verdict },
+    h("td", {}, claim.claim),
+    h(
+      "td",
+      {},
+      h(
+        "span",
+        { class: `badge ${claim.verdict === "supported" ? "ok" : "warn"}` },
+        VERDICT_LABELS[claim.verdict]
+      )
+    ),
+    h(
+      "td",
+      {},
+      claim.source !== null && claim.url
+        ? h(
+            "a",
+            { href: claim.url, rel: "noopener noreferrer", target: "_blank" },
+            `[${claim.source}]`
+          )
+        : "–"
+    ),
+    h("td", {}, claim.excerpt ? h("q", {}, claim.excerpt) : "–")
+  );
+}
+
+const claimTable = (claims: CheckedClaim[]): HTMLElement =>
+  h(
+    "div",
+    { class: "table-wrap" },
+    h(
+      "table",
+      { class: "claims" },
+      h(
+        "thead",
+        {},
+        h(
+          "tr",
+          {},
+          h("th", {}, "Claim"),
+          h("th", {}, "Verdict"),
+          h("th", {}, "Source"),
+          h("th", {}, "Excerpt")
+        )
+      ),
+      h("tbody", {}, claims.map(claimRow))
+    )
+  );
+
+/** The verification report of the run (ADR-064): every claim with its verdict, source and excerpt. */
+function verificationSection(report: Verification): HTMLElement {
+  const left = report.claims.filter((claim) => claim.verdict !== "supported").length;
+  return h(
+    "details",
+    { class: "verification", open: left > 0 },
+    h(
+      "summary",
+      {},
+      `Fact-check: ${plural(report.checked, "claim")} checked against ${plural(report.sources, "source")}, ${report.corrected.length} corrected or removed${left > 0 ? `, ${left} still unsupported` : ""}`
+    ),
+    h(
+      "p",
+      { class: "muted" },
+      "Checked ",
+      h(
+        "time",
+        { datetime: report.checkedAt, title: report.checkedAt },
+        formatRelative(report.checkedAt)
+      )
+    ),
+    report.claims.length > 0
+      ? claimTable(report.claims)
+      : h("p", { class: "muted" }, "No factual claim found."),
+    report.corrected.length > 0
+      ? h(
+          "div",
+          {},
+          h("h3", {}, "Corrected or removed before publishing"),
+          claimTable(report.corrected)
+        )
+      : null
+  );
+}
+
 function articleSection(view: RunArticle, run: RunDetails): HTMLElement {
   const parts: Array<HTMLElement | null> = [];
   const quality = view.quality;
@@ -141,6 +243,8 @@ function articleSection(view: RunArticle, run: RunDetails): HTMLElement {
       )
     );
   }
+
+  if (view.verification) parts.push(verificationSection(view.verification));
 
   const article = view.article;
   if (!article) {

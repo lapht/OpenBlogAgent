@@ -113,6 +113,9 @@ export const SETTING_GROUPS = [
       "OPENBLOG_SOURCES_ALLOW_PARTIAL",
       "OPENBLOG_SOURCES_MAX_CHARS_PER_SOURCE",
       "OPENBLOG_SOURCES_MAX_CHARS_TOTAL",
+      "OPENBLOG_FACT_CHECK",
+      "OPENBLOG_AI_NOTE",
+      "OPENBLOG_AI_NOTE_TEXT",
       "OPENBLOG_FETCH_ALLOW_PRIVATE",
       "OPENBLOG_FETCH_ALLOWED_HOSTS",
       "OPENBLOG_FETCH_TIMEOUT_MS",
@@ -310,6 +313,11 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
   OPENBLOG_SOURCES_ALLOW_PARTIAL:
     "A source page that cannot be read is skipped (and logged) instead of failing the run",
   OPENBLOG_SOURCES_MAX_CHARS_PER_SOURCE: "Characters of text kept from one page",
+  OPENBLOG_FACT_CHECK:
+    "Check every factual claim of an article with sources against them; unsupported claims are corrected, or the article is not published",
+  OPENBLOG_AI_NOTE: "Add a note below every article saying it was written with the help of AI",
+  OPENBLOG_AI_NOTE_TEXT:
+    "Your own text for the AI note, in the blog's language; empty keeps the built-in one",
   OPENBLOG_SOURCES_MAX_CHARS_TOTAL:
     "Characters shared by all pages of a run; each page gets an equal share, never above the limit",
   OPENBLOG_PROMPTS_DIR:

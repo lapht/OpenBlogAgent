@@ -249,6 +249,53 @@ describe("schedule run-once", () => {
     expect((await app.scheduler!.runOnce()).status).toBe("nothing_to_do");
   });
 
+  it("grounds the article in the candidate's page plus a few Wikipedia pages on it (ADR-064)", async () => {
+    const base = fakeFetcher();
+    const asked: string[] = [];
+    const fetcher: ContentFetcher = {
+      async fetch(request) {
+        asked.push(request.url);
+        const { hostname, pathname } = new URL(request.url);
+        if (hostname === "en.wikipedia.org") {
+          const body = pathname.includes("/search/page")
+            ? fs.readFileSync(path.join(fixtureDir, "auto", "wikipedia-search-en.json"), "utf8")
+            : "An encyclopedia page in plain words. ".repeat(20);
+          return {
+            url: request.url,
+            finalUrl: request.url,
+            status: 200,
+            contentType: "text/html",
+            size: body.length,
+            body
+          };
+        }
+        return base.fetch(request);
+      }
+    };
+    const llm = scriptedProvider(...replies());
+    const app = await createApplication(loadEnv(env()), { fetcher, llm: llm as never });
+    apps.push(app);
+    const candidate = await acceptBest(app);
+
+    await app.scheduler!.runOnce();
+
+    const [stored] = rows("SELECT metadata_json FROM workflows");
+    const sources = (JSON.parse(String(stored!.metadata_json)) as { brief: { sources: string[] } })
+      .brief.sources;
+    expect(sources).toEqual([
+      candidate.url,
+      "https://en.wikipedia.org/wiki/Home_recording",
+      "https://en.wikipedia.org/wiki/Audio_Home_Recording_Act",
+      "https://en.wikipedia.org/wiki/Home_Recording_Rights_Coalition"
+    ]);
+    expect(asked.some((url) => url.includes("/w/rest.php/v1/search/page"))).toBe(true);
+    expect(llm.prompts[1]).toContain(
+      '<source id="4" url="https://en.wikipedia.org/wiki/Home_Recording_Rights_Coalition"'
+    );
+    // The claims were checked against all four.
+    expect(llm.factCheckPrompts[0]).toContain('<source id="4"');
+  });
+
   it("picks the highest-scored accepted candidate", async () => {
     const app = await open();
     await app.research!.collect();

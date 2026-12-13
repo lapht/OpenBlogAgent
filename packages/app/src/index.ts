@@ -428,7 +428,8 @@ async function buildRuntime(
     },
     sources: {
       reader: createSourceReader(fetcher),
-      allowPartial: config.OPENBLOG_SOURCES_ALLOW_PARTIAL,
+      // Unattended, one unreadable page of several must not stop the article (ADR-064).
+      allowPartial: config.OPENBLOG_SOURCES_ALLOW_PARTIAL || config.OPENBLOG_AUTOPILOT,
       maxCharsPerSource: config.OPENBLOG_SOURCES_MAX_CHARS_PER_SOURCE,
       maxCharsTotal: config.OPENBLOG_SOURCES_MAX_CHARS_TOTAL
     },
@@ -439,6 +440,12 @@ async function buildRuntime(
     contentLanguage: config.OPENBLOG_CONTENT_LANGUAGE,
     briefDefaults: { audience: config.OPENBLOG_AUDIENCE, tone: config.OPENBLOG_TONE },
     publicationPolicy: config.OPENBLOG_PUBLICATION_POLICY,
+    factCheck: { enabled: config.OPENBLOG_FACT_CHECK },
+    finishing: {
+      aiNote: config.OPENBLOG_AI_NOTE
+        ? { ...(config.OPENBLOG_AI_NOTE_TEXT ? { text: config.OPENBLOG_AI_NOTE_TEXT } : {}) }
+        : false
+    },
     review: {
       enabled: config.OPENBLOG_REVIEW_ENABLED,
       minScore: config.OPENBLOG_REVIEW_MIN_SCORE
@@ -569,6 +576,12 @@ async function buildRuntime(
               recordUsage: (kind, usage) =>
                 memoryStore.scheduler.recordModelUsage(kind, usage, overrides.clock?.())
             }),
+            ...(autoSources && config.OPENBLOG_RESEARCH_AUTO_SOURCES
+              ? {
+                  findSources: (topic: string, have: string[], count: number) =>
+                    autoSources.groundingPages(topic, count, have)
+                }
+              : {}),
             workflow,
             memory,
             logger,

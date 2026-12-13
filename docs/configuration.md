@@ -256,13 +256,18 @@ With a value above 0, a `find_links` step runs after the planner. It takes the a
 
 ## Grounded generation
 
-| Variable                                | Default | Purpose                                                                                       |
-| --------------------------------------- | ------- | --------------------------------------------------------------------------------------------- |
-| `OPENBLOG_SOURCES_ALLOW_PARTIAL`        | `false` | A source page that cannot be read is skipped (and logged) instead of failing the run          |
-| `OPENBLOG_SOURCES_MAX_CHARS_PER_SOURCE` | `6000`  | Characters of text kept from one page                                                         |
-| `OPENBLOG_SOURCES_MAX_CHARS_TOTAL`      | `15000` | Characters shared by all pages of a run; each page gets an equal share, never above the limit |
+| Variable                                | Default | Purpose                                                                                                                              |
+| --------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `OPENBLOG_SOURCES_ALLOW_PARTIAL`        | `false` | A source page that cannot be read is skipped (and logged) instead of failing the run                                                 |
+| `OPENBLOG_SOURCES_MAX_CHARS_PER_SOURCE` | `6000`  | Characters of text kept from one page                                                                                                |
+| `OPENBLOG_SOURCES_MAX_CHARS_TOTAL`      | `15000` | Characters shared by all pages of a run; each page gets an equal share, never above the limit                                        |
+| `OPENBLOG_FACT_CHECK`                   | `true`  | Check every factual claim of an article with sources against them; unsupported claims are corrected, or the article is not published |
+| `OPENBLOG_AI_NOTE`                      | `true`  | Add a note below every article saying it was written with the help of AI                                                             |
+| `OPENBLOG_AI_NOTE_TEXT`                 | none    | Your own text for the AI note, in the blog's language; empty keeps the built-in one                                                  |
 
-A brief can name up to 5 `sources` (http or https URLs; `--source <url>`, repeatable, or `sources` in a brief file or the `POST /runs` body). The pages are read through the content fetcher (its address rules and limits apply), their main text is extracted and given to the planner and the writer as untrusted reference material, and the article ends with a references section (`References`, `Fonti`... in the article's language) linking to the sources it used. See ADR-041.
+A brief can name up to 5 `sources` (http or https URLs; `--source <url>`, repeatable, or `sources` in a brief file or the `POST /runs` body). The pages are read through the content fetcher (its address rules and limits apply), their main text is extracted and given to the planner and the writer as untrusted reference material, and the writer cites them inline by number (`[1]`, `[1][2]`). Below the article a numbered **Sources** section (`Fonti`, `Fuentes`... in the article's language) lists them, and each citation becomes a link to its source. See ADR-041 and ADR-064.
+
+With `OPENBLOG_FACT_CHECK` (on by default) a `fact_check` step runs after the editor: the model lists the article's factual claims (numbers, dates, names, quotes, cause and effect), judges each against the sources and copies the words that back it; a "supported" verdict whose excerpt is not really in the cited source counts as unsupported. Unsupported or contradicted claims are rewritten cautiously or removed in one more call and the article is checked again; any claim still unsupported fails the quality gate (`claim_unsupported`), so the article is regenerated or parked, never published. The article then shows a **How this article was verified** box (date, claims checked, sources consulted, claims corrected or removed). The fact-check uses the review model (`OPENBLOG_MODEL_REVIEW`) and its cost is tracked like any other step. With `OPENBLOG_AI_NOTE` (on by default) every article, grounded or not, ends with a short note saying it was written with the help of AI (and checked against its sources when it was); `OPENBLOG_AI_NOTE_TEXT` replaces the built-in text, which exists in English, Italian, Spanish, French, German and Portuguese (English otherwise). The box, the sources and the note are plain Markdown, so the Markdown, WordPress and Ghost targets render them alike.
 
 ## Prompt overrides
 

@@ -126,6 +126,7 @@ describe("resuming a run", () => {
       { step: "duplicate_check", status: "succeeded", attempt: 1 },
       { step: "quality", status: "succeeded", attempt: 1 },
       { step: "classification", status: "succeeded", attempt: 1 },
+      { step: "finish", status: "succeeded", attempt: 1 },
       { step: "publisher", status: "succeeded", attempt: 1 }
     ]);
     await handle.disconnect();

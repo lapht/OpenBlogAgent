@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { ContentFetcher } from "../../packages/research/src";
-import { agentOf } from "./routed-provider";
+import { agentOf, NO_CLAIMS } from "./routed-provider";
 
 const fixtureDir = path.resolve(__dirname, "../fixtures/research");
 const fixture = (name: string) => fs.readFileSync(path.join(fixtureDir, name), "utf8");
@@ -92,6 +92,8 @@ export function fakeProvider(options: FakeProviderOptions = {}) {
               headings: [{ level: "H2", text: "Intro" }]
             })
           );
+        case "factcheck":
+          return reply(NO_CLAIMS);
         default:
           return reply(JSON.stringify({ category: "News", tags: ["alpha"] }));
       }

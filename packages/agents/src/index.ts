@@ -58,3 +58,22 @@ export {
   type SelectionAgentInput,
   type TopicJudgment
 } from "./selection/agent";
+export {
+  CLAIM_VERDICTS,
+  confirmEvidence,
+  createFactCheckAgent,
+  factCheckReplySchema,
+  MAX_CLAIMS,
+  type CheckedClaim,
+  type ClaimVerdict,
+  type FactCheckAgent,
+  type FactCheckInput
+} from "./factcheck/agent";
+export {
+  finishArticle,
+  FINISH_MARKER,
+  linkCitations,
+  stripFinishing,
+  type FinishOptions,
+  type VerificationSummary
+} from "./finishing/render";

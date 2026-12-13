@@ -348,6 +348,12 @@ export const envSchema = z.object({
   OPENBLOG_SOURCES_MAX_CHARS_PER_SOURCE: z.coerce.number().int().positive().default(6000),
   /** Characters of source text shared by all the pages of one run. */
   OPENBLOG_SOURCES_MAX_CHARS_TOTAL: z.coerce.number().int().positive().default(15000),
+  /** Check every factual claim of a grounded article against its sources (ADR-064). */
+  OPENBLOG_FACT_CHECK: envBoolean(true),
+  /** Add the AI transparency note below every article (ADR-064). */
+  OPENBLOG_AI_NOTE: envBoolean(true),
+  /** Text of the AI transparency note instead of the built-in one, in the blog's language. */
+  OPENBLOG_AI_NOTE_TEXT: optionalString().pipe(z.string().max(500).optional()),
 
   /** Related published articles the writer may link to (0: off). Only articles with a public address on the same target are offered. */
   OPENBLOG_INTERNAL_LINKS_MAX: z.coerce.number().int().min(0).max(10).default(0),

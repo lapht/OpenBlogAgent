@@ -97,6 +97,7 @@ describe("token usage and budget", () => {
       { step: "duplicate_check", llm_calls: 0, total_tokens: 0, cost_usd: 0 },
       { step: "quality", llm_calls: 0, total_tokens: 0, cost_usd: 0 },
       { step: "classification", llm_calls: 1, total_tokens: 100, cost_usd: 0.01 },
+      { step: "finish", llm_calls: 0, total_tokens: 0, cost_usd: 0 },
       { step: "publisher", llm_calls: 0, total_tokens: 0, cost_usd: 0 }
     ]);
 
