@@ -1,5 +1,6 @@
 export * from "./types";
 export * from "./manager";
+export * from "./site-posts";
 export * from "./factory";
 export * from "./wordpress";
 export * from "./ghost";

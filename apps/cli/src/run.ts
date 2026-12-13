@@ -212,6 +212,44 @@ export async function runCli(options: RunCliOptions = {}): Promise<number> {
           );
           return EXIT.ok;
         }
+        case "site": {
+          if (!app.sitePosts) {
+            throw Object.assign(new Error("The blog's posts need the SQLite store"), {
+              code: "not_available"
+            });
+          }
+          if (command.action === "status") {
+            const status = app.sitePosts.status();
+            emit(
+              { command: "site status", status: "ok", exitCode: EXIT.ok, site: status },
+              `${status.posts} live post(s) of ${status.publisherId} known; ${
+                status.lastSync
+                  ? `last read ${status.lastSync.syncedAt}${status.lastSync.error ? ` (failed: ${status.lastSync.error})` : ""}`
+                  : "never read"
+              }`
+            );
+            return EXIT.ok;
+          }
+          const result = await app.sitePosts.sync();
+          const failed = result.status === "failed";
+          emit(
+            {
+              command: "site sync",
+              status: failed ? "error" : "ok",
+              exitCode: failed ? EXIT.failed : EXIT.ok,
+              result: result.status,
+              publisherId: result.publisherId,
+              posts: result.posts,
+              ...(result.error ? { error: result.error } : {})
+            },
+            result.status === "synced"
+              ? `Read ${result.posts} live post(s) from ${result.publisherId}`
+              : result.status === "unsupported"
+                ? `The ${result.publisherId} publisher cannot list posts: nothing to read`
+                : `Could not read the posts of ${result.publisherId}: ${result.error}`
+          );
+          return failed ? EXIT.failed : EXIT.ok;
+        }
         case "topics": {
           const research = requireResearch(app);
           switch (command.action) {

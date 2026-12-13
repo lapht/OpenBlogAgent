@@ -8,8 +8,11 @@ import type {
   PublishArticle,
   PublishResult,
   PublisherValidationIssue,
-  PublisherValidationResult
+  PublisherValidationResult,
+  SitePost
 } from "../types";
+import { MAX_SITE_POSTS } from "../types";
+import { plainText, SITE_POSTS_PAGE_SIZE } from "../site-posts";
 import {
   WordPressRequestError,
   basicAuthHeader,
@@ -26,6 +29,15 @@ const postResponseSchema = z.object({
   link: z.string().url(),
   status: z.string(),
   slug: z.string()
+});
+
+const livePostSchema = z.object({
+  id: z.number().int(),
+  link: z.string().url(),
+  slug: z.string().optional(),
+  date_gmt: z.string().nullable().optional(),
+  title: z.object({ rendered: z.string() }).optional(),
+  excerpt: z.object({ rendered: z.string() }).optional()
 });
 
 /** Only WordPress Application Passwords authenticate against the core REST API. */
@@ -267,6 +279,63 @@ export class WordPressPublisher implements IPublisher {
       this.config.timeoutMs
     );
     return { detail: `Post ${existing.id} set back to draft` };
+  }
+
+  /**
+   * The published posts, newest first, page by page (ADR-065). Read-only; the `X-WP-TotalPages`
+   * header ends the paging, and `MAX_SITE_POSTS` caps it.
+   */
+  async listLivePosts(): Promise<SitePost[]> {
+    const postEndpoint = `${normalizeWordPressEndpoint(this.config.endpoint)}/posts`;
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (this.config.username && this.config.applicationPassword) {
+      headers.Authorization = basicAuthHeader(
+        this.config.username,
+        this.config.applicationPassword
+      );
+    }
+    const posts: SitePost[] = [];
+    for (let page = 1; posts.length < MAX_SITE_POSTS; page += 1) {
+      const query = new URLSearchParams({
+        status: "publish",
+        per_page: String(SITE_POSTS_PAGE_SIZE),
+        page: String(page),
+        orderby: "date",
+        order: "desc",
+        _fields: "id,link,slug,date_gmt,title,excerpt"
+      });
+      const response = await wordpressFetch(
+        `${postEndpoint}?${query.toString()}`,
+        { method: "GET", headers },
+        this.config.timeoutMs
+      );
+      const parsed = z
+        .array(livePostSchema)
+        .safeParse(await response.json().catch(() => undefined));
+      if (!parsed.success) {
+        throw new WordPressRequestError(
+          "unexpected_response",
+          "WordPress returned an invalid response when listing the published posts",
+          response.status
+        );
+      }
+      for (const post of parsed.data) {
+        const title = plainText(post.title?.rendered, 300);
+        if (!title) continue;
+        posts.push({
+          id: String(post.id),
+          url: post.link,
+          title,
+          slug: post.slug || null,
+          excerpt: plainText(post.excerpt?.rendered),
+          publishedAt: post.date_gmt ? `${post.date_gmt}Z` : null
+        });
+      }
+      const totalPages = Number(response.headers?.get?.("x-wp-totalpages") ?? "");
+      if (parsed.data.length < SITE_POSTS_PAGE_SIZE || (totalPages > 0 && page >= totalPages))
+        break;
+    }
+    return posts.slice(0, MAX_SITE_POSTS);
   }
 
   /** Read-only lookup used by the duplicate policy; failures are thrown to the caller. */

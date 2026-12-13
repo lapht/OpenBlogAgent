@@ -6,26 +6,28 @@ How to run, inspect, recover and back up OpenBlogAgent. Settings are in [Configu
 
 Run after `npm run build` as `npm start -- <command>` (or `openblog <command>` from the `bin` of `apps/cli`, or inside Docker).
 
-| Command               | What it does                                                                                         |
-| --------------------- | ---------------------------------------------------------------------------------------------------- |
-| `generate <topic>`    | Plan, write, edit, add SEO metadata, check quality, classify and publish as the policy allows        |
-| `resume <id>`         | Continue a `failed` or `interrupted` run from its last good step; finished steps are not repeated    |
-| `approve <id>`        | Publish a stored article live; `--override "reason"` if it failed the quality gate                   |
-| `reject <id>`         | Close a stored article as rejected, for good; `--reason "why"` is required                           |
-| `revise <id>`         | Send a stored article back to the writer; `--feedback "what to change"` is required                  |
-| `list`                | The 20 most recent runs, newest first, with status, failed step, total tokens and cost               |
-| `api-key rotate`      | Replace the server's generated API key and print the new one                                         |
-| `password reset`      | Forget the dashboard password and sign out every browser; the server prints a new setup code         |
-| `config show`         | Effective settings with source (`env`, `stored`, `default`); secrets masked                          |
-| `config set <K> <V>`  | Store a runtime setting as a new settings version (`--note "why"`); the next run uses it             |
-| `config unset <K>`    | Remove a stored runtime setting (new version)                                                        |
-| `config history`      | Stored settings versions, newest first, with author and note                                         |
-| `secrets list`        | Credentials: set or not, from `env` or the encrypted store; values are never shown                   |
-| `secrets set <K>`     | Store a credential encrypted (value piped on stdin, or as a second argument)                         |
-| `secrets clear <K>`   | Remove a stored credential                                                                           |
-| `secrets rotate-key`  | Re-encrypt every stored credential with a new secrets key                                            |
-| `config export`       | The stored settings as JSON; `config import <file>` stores a JSON/YAML file as a new version         |
-| `embeddings backfill` | Embed the stored articles that have no vector for the current embeddings model (semantic duplicates) |
+| Command               | What it does                                                                                               |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `generate <topic>`    | Plan, write, edit, add SEO metadata, check quality, classify and publish as the policy allows              |
+| `resume <id>`         | Continue a `failed` or `interrupted` run from its last good step; finished steps are not repeated          |
+| `approve <id>`        | Publish a stored article live; `--override "reason"` if it failed the quality gate                         |
+| `reject <id>`         | Close a stored article as rejected, for good; `--reason "why"` is required                                 |
+| `revise <id>`         | Send a stored article back to the writer; `--feedback "what to change"` is required                        |
+| `list`                | The 20 most recent runs, newest first, with status, failed step, total tokens and cost                     |
+| `api-key rotate`      | Replace the server's generated API key and print the new one                                               |
+| `password reset`      | Forget the dashboard password and sign out every browser; the server prints a new setup code               |
+| `config show`         | Effective settings with source (`env`, `stored`, `default`); secrets masked                                |
+| `config set <K> <V>`  | Store a runtime setting as a new settings version (`--note "why"`); the next run uses it                   |
+| `config unset <K>`    | Remove a stored runtime setting (new version)                                                              |
+| `config history`      | Stored settings versions, newest first, with author and note                                               |
+| `secrets list`        | Credentials: set or not, from `env` or the encrypted store; values are never shown                         |
+| `secrets set <K>`     | Store a credential encrypted (value piped on stdin, or as a second argument)                               |
+| `secrets clear <K>`   | Remove a stored credential                                                                                 |
+| `secrets rotate-key`  | Re-encrypt every stored credential with a new secrets key                                                  |
+| `config export`       | The stored settings as JSON; `config import <file>` stores a JSON/YAML file as a new version               |
+| `embeddings backfill` | Embed the stored articles that have no vector for the current embeddings model (semantic duplicates)       |
+| `site sync`           | Read the blog's live posts from the default publisher (WordPress, Ghost), so new articles can link to them |
+| `site status`         | How many of the blog's live posts are known, and when they were last read                                  |
 
 Options: `--dry-run`, `--publisher <id>`, `--force`, `--recover-stale` (`list` only: mark runs with no activity for `OPENBLOG_RUN_STALE_AFTER_MINUTES` as `interrupted` first, logging how many), `--json`, `--help`, and for `generate` the brief options `--brief <file>` (YAML or JSON), `--language`, `--audience`, `--tone`, `--keyword`, `--min-words`, `--max-words`, `--notes`, `--source <url>` (repeatable) (flags override the file; see the README). An invalid brief exits `64` before any provider call; `--dry-run` and `--json` show the effective brief. `--dry-run` runs everything except the publish call, on a throwaway copy of the database: nothing is stored, written or sent, and earlier runs are still visible to duplicate checks, `resume` and `approve`.
 
@@ -131,6 +133,7 @@ To reach the server from another machine on purpose: listen on `0.0.0.0` (`OPENB
 | `GET /setup/presets?perWeek=3`      | The wizard's model presets resolved against OpenRouter's current models, with estimated USD per article and per month                                                                                                                                                                                |
 | `POST /setup/trial`                 | `{ "topic"? }` writes one article with the active settings on a throwaway copy of the database, published nowhere: `202 { jobId, topic }`; `GET /setup/trial/{jobId}` returns `running` or the result (title, Markdown, violations, tokens, cost). One at a time (`409 trial_running`)               |
 | `GET /profile`                      | The editorial profile (ADR-060) and its `state` against the settings: `current`, `no_subjects`, `missing`, `settings_changed`, `expired`; `POST /profile/regenerate` rebuilds it now (`400 no_subjects`, `502 profile_failed`)                                                                       |
+| `GET /site/posts`                   | The blog's live posts read from the default publisher (ADR-065), how many, and the time and outcome of the last read; `POST /site/sync` reads them now (`status`: `synced`, `unsupported`, `failed`)                                                                                                 |
 | `GET /topics/sources`               | Where topics come from: the sources file and the feeds the agent keeps, dropped or turned down (ADR-061), read-only                                                                                                                                                                                  |
 | `GET /overview`                     | The status page: autopilot on or paused, policy, rhythm and next slot, month's spending and cap, what a call waits for, the last call, the latest runs, problems in plain words                                                                                                                      |
 | `GET /runs/queue`                   | Runs executing and waiting in this process, the limits, and the ids of the runs queued or executing                                                                                                                                                                                                  |
@@ -151,7 +154,7 @@ A run in `needs_review` did not fail, so `resume` is not the fix: read why with 
 
 ## Internal links
 
-With `OPENBLOG_INTERNAL_LINKS_MAX` above 0 the writer is offered up to that many related, live articles of the same site (titles and their real addresses from the stored publish results) and told to link only to them. The offered list is the output of the `find_links` step, so `resume` and `revise` reuse it, and a regeneration keeps it. A link to any other page of the site (an address on the origin of an offered link or of the default publisher's endpoint) fails the quality gate with `internal_link_not_offered`, so the article is regenerated or parked as `needs_review`. Links to other sites are not affected here (when the run has `sources`, those rules apply). Nothing is offered until at least one article has been approved with a public address: a draft is not live, and an article that went to the Markdown publisher has no address. Off (the default), nothing changes: no step, no extra prompt text, no extra rule.
+With `OPENBLOG_INTERNAL_LINKS_MAX` above 0 (unset: 3 with the autopilot) the writer is offered up to that many related, live articles of the same site and told to link only to them. Candidates are the articles OpenBlogAgent published (addresses from the stored publish results) and every other live post of the blog, read from WordPress or Ghost by the scheduler once a day, by `openblog site sync`, or by `POST /site/sync` (`GET /site/posts` lists them with the time and outcome of the last read; a failed read keeps the previous list). With embeddings on they are ranked by meaning, so an older post on the same subject is offered even when it shares no word with the new topic; below `OPENBLOG_INTERNAL_LINKS_MIN_SIMILARITY` nothing is offered (ADR-065). The offered list is the output of the `find_links` step, so `resume` and `revise` reuse it, and a regeneration keeps it. A link to any other page of the site (an address on the origin of an offered link or of the default publisher's endpoint) fails the quality gate with `internal_link_not_offered`, so the article is regenerated or parked as `needs_review`. Links to other sites are not affected here (when the run has `sources`, those rules apply). With only the Markdown publisher nothing is offered: a file has no address, and there is no blog to read posts from. A draft is never offered. Off (the default), nothing changes: no step, no extra prompt text, no extra rule.
 
 ## Semantic duplicates
 

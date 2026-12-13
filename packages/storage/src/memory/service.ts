@@ -10,6 +10,7 @@ import {
   TopicRepository,
   WorkflowRepository
 } from "../repositories";
+import type { SitePostStore } from "../site";
 import type {
   FinalWorkflowStatus,
   StepUsageRecord,
@@ -127,7 +128,8 @@ export class MemoryService {
     private readonly articleRepository: ArticleRepository,
     private readonly stepRepository: StepRepository,
     private readonly runInTransaction: RunInTransaction,
-    private readonly decisionRepository: DecisionRepository
+    private readonly decisionRepository: DecisionRepository,
+    private readonly sitePosts?: SitePostStore
   ) {}
 
   static normalizeTopic(topic: string): string {
@@ -559,12 +561,37 @@ export class MemoryService {
     });
   }
 
-  /** Live articles with a public address, newest first, for internal linking. */
-  async listPublishedArticles(options: { publisherId?: string; limit?: number } = {}) {
-    return this.articleRepository.listPublished({
-      publisherId: options.publisherId,
-      limit: options.limit ?? 500
-    });
+  /**
+   * Live articles with a public address, newest first, for internal linking: those of the runs,
+   * then the blog's other live posts read from the publisher (ADR-065), without the same address
+   * twice. A post read from the blog has no run (`workflowId` null).
+   */
+  async listPublishedArticles(
+    options: { publisherId?: string; limit?: number } = {}
+  ): Promise<PublishedArticleRecord[]> {
+    const limit = options.limit ?? 500;
+    const runs: PublishedArticleRecord[] = this.articleRepository
+      .listPublished({ publisherId: options.publisherId, limit })
+      .map((article) => ({ ...article, source: "run" as const }));
+    if (!this.sitePosts) return runs;
+    const seen = new Set(runs.map((article) => addressKey(article.url)));
+    const posts: PublishedArticleRecord[] = [];
+    for (const post of this.sitePosts.list({ publisherId: options.publisherId, limit: 1000 })) {
+      const key = addressKey(post.url);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      posts.push({
+        workflowId: null,
+        title: post.title,
+        slug: post.slug,
+        category: null,
+        tags: [],
+        url: post.url,
+        summary: post.excerpt,
+        source: "site"
+      });
+    }
+    return [...runs, ...posts];
   }
 
   /** A published or parked article of another run with this slug or title. */
@@ -588,6 +615,28 @@ export class MemoryService {
       params.errorMessage,
       { errorCode: params.errorCode, failedStep: params.failedStep }
     );
+  }
+}
+
+/** A live article that can be linked to: one of a run, or a post read from the blog. */
+export interface PublishedArticleRecord {
+  workflowId: Identifier | null;
+  title: string;
+  slug: string | null;
+  category: string | null;
+  tags: string[];
+  url: string;
+  summary: string | null;
+  source: "run" | "site";
+}
+
+/** The same page whatever the scheme, `www.`, query or trailing slash. */
+function addressKey(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.hostname.replace(/^www\./, "").toLowerCase()}${parsed.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return url;
   }
 }
 

@@ -23,6 +23,7 @@ export const COMMANDS = [
   "embeddings",
   "password",
   "api-key",
+  "site",
   "config",
   "secrets"
 ] as const;
@@ -66,6 +67,7 @@ export type ParsedCommand =
   | { name: "research"; action: "collect"; options: CliOptions }
   | { name: "schedule"; action: "run-once"; options: CliOptions }
   | { name: "embeddings"; action: "backfill"; options: CliOptions }
+  | { name: "site"; action: "sync" | "status"; options: CliOptions }
   | { name: "password"; action: "reset"; options: CliOptions }
   | { name: "api-key"; action: "rotate"; options: CliOptions }
   | { name: "config"; action: "show" | "history" | "export"; options: CliOptions }
@@ -125,6 +127,8 @@ Commands:
   secrets reset        Delete every stored credential (when the secrets key is lost)
   schedule run-once    Do the next unit of work for cron: pick the best accepted candidate and run it (--collect first)
   embeddings backfill  Embed the stored articles that have no vector for the current embeddings model
+  site sync            Read the blog's live posts (WordPress, Ghost) so new articles can link to them
+  site status          How many of the blog's posts are known, and when they were last read
   password reset       Forget the dashboard password; the server prints a new setup code to choose another
 
 Options:
@@ -337,6 +341,12 @@ export function parseCommand(argv: string[]): ParsedCommand {
         throw new UsageError("embeddings takes one subcommand: backfill");
       }
       return { name: "embeddings", action: "backfill", options };
+    }
+    case "site": {
+      if (rest.length !== 1 || (rest[0] !== "sync" && rest[0] !== "status")) {
+        throw new UsageError("site takes one subcommand: sync or status");
+      }
+      return { name: "site", action: rest[0], options };
     }
     case "api-key": {
       if (rest.length !== 1 || rest[0] !== "rotate") {

@@ -16,6 +16,8 @@ export interface FakeGhostPost {
   updated_at: string;
   html: string;
   tags: Array<{ name: string }>;
+  custom_excerpt?: string | null;
+  published_at?: string | null;
 }
 
 export interface FakeGhostOptions {
@@ -83,6 +85,27 @@ export function stubGhost(options: FakeGhostOptions = {}) {
       return post
         ? json({ posts: [asPost(post)] })
         : json({ errors: [{ message: "Post not found." }] }, 404);
+    }
+
+    if (method === "GET" && parsed.pathname.endsWith("/posts/")) {
+      // The published posts, page by page, as `listLivePosts` reads them.
+      const limit = Number(parsed.searchParams.get("limit") ?? 15);
+      const page = Number(parsed.searchParams.get("page") ?? 1);
+      const status = parsed.searchParams.get("filter")?.replace("status:", "");
+      const matching = posts.filter((post) => !status || post.status === status);
+      return json({
+        posts: matching.slice((page - 1) * limit, page * limit).map((post) => ({
+          id: post.id,
+          url: post.url,
+          title: post.title,
+          slug: post.slug,
+          custom_excerpt: post.custom_excerpt ?? null,
+          published_at: post.published_at ?? null
+        })),
+        meta: {
+          pagination: { page, limit, pages: Math.max(1, Math.ceil(matching.length / limit)) }
+        }
+      });
     }
 
     const failure = failures.shift();

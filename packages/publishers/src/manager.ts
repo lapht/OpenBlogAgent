@@ -6,7 +6,8 @@ import type {
   IPublisherManager,
   PublisherManagerConfig,
   PublishArticle,
-  PublishResult
+  PublishResult,
+  SitePost
 } from "./types";
 
 export class DefaultPublisherManager implements IPublisherManager {
@@ -124,6 +125,14 @@ export class DefaultPublisherManager implements IPublisherManager {
       throw new Error(`The publisher ${publisher?.id ?? "(none)"} cannot set a post back to draft`);
     }
     return publisher.unpublish(slug);
+  }
+
+  async listLivePosts(options?: { publisherId?: string }): Promise<SitePost[] | null> {
+    const publisher = this.resolvePublisher(
+      {} as PublishArticle,
+      options?.publisherId ?? this.config.defaultPublisherId
+    );
+    return publisher?.listLivePosts ? publisher.listLivePosts() : null;
   }
 
   private resolvePublisher(

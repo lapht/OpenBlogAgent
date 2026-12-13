@@ -18,6 +18,9 @@ import {
   overridesFor,
   plannerOutlineSchema,
   type PromptOverrides,
+  relatedArticleText,
+  relatedQueryText,
+  type RelatedRanking,
   selectRelatedArticles,
   type SeoOutput,
   seoOutputSchema,
@@ -143,7 +146,12 @@ export class SourceError extends Error {
 }
 
 /** An article of the same site the writer may link to, as stored with the `find_links` step. */
-const internalLinkSchema = z.object({ workflowId: z.string(), title: z.string(), url: z.string() });
+const internalLinkSchema = z.object({
+  /** Null for a live post read from the blog (ADR-065). */
+  workflowId: z.string().nullable(),
+  title: z.string(),
+  url: z.string()
+});
 
 const nonEmptyTextSchema = z.string().trim().min(1);
 const classificationSchema = z.object({
@@ -505,6 +513,11 @@ export interface CreateArticleGenerationWorkflowOptions {
     publisherId?: string;
     /** Address of the target site (`https://blog.example.com`); links to it that were not offered are invalid. */
     siteOrigin?: string;
+    /**
+     * With a semantic index, articles less similar in meaning than this are not offered
+     * (ADR-065). Default 0.5.
+     */
+    minSimilarity?: number;
   };
   /** Told when a run ends in a state that needs a person (the notifier decides which events it sends). */
   notifier?: NotifierPort;
@@ -979,18 +992,43 @@ export function createArticleGenerationWorkflow(
         const published = await memory!.listPublishedArticles!({
           publisherId: options.internalLinks?.publisherId
         });
+        const query = {
+          topic: state.topic,
+          targetKeyword: brief.targetKeyword,
+          secondaryKeywords: brief.secondaryKeywords,
+          outline: state.outline
+        };
+        // Meaning first when an index can tell it (ADR-065); a failure falls back to words.
+        let ranking: RelatedRanking | undefined;
+        if (semantic?.relatedness && published.length > 0) {
+          try {
+            ranking = {
+              similarity: await semantic.relatedness({
+                text: relatedQueryText(query),
+                candidates: published.map((article) => ({
+                  kind: article.workflowId ? ("article" as const) : ("post" as const),
+                  key: article.workflowId ?? article.url,
+                  text: relatedArticleText(article)
+                }))
+              }),
+              minSimilarity: options.internalLinks?.minSimilarity ?? 0.5
+            };
+          } catch (error) {
+            logger.warn("Related articles ranked by words: embeddings failed", {
+              error: error instanceof Error ? error.message : String(error)
+            });
+          }
+        }
         const internalLinks = selectRelatedArticles(
-          {
-            topic: state.topic,
-            targetKeyword: brief.targetKeyword,
-            secondaryKeywords: brief.secondaryKeywords,
-            outline: state.outline
-          },
+          query,
           published,
-          options.internalLinks?.max ?? 0
+          options.internalLinks?.max ?? 0,
+          ranking
         );
         logger.info("Related articles selected", {
           candidates: published.length,
+          fromSite: published.filter((article) => !article.workflowId).length,
+          rankedBy: ranking ? "meaning" : "words",
           offered: internalLinks.length
         });
         return { internalLinks };
