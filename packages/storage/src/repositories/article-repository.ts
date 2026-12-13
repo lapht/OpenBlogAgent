@@ -253,11 +253,13 @@ export class ArticleRepository implements IRepositoryContract<ArticleRecord> {
     category: string | null;
     tags: string[];
     url: string;
+    summary: string | null;
   }> {
     const rows = this.db
       .prepare(
         `SELECT a.workflow_id AS workflow_id, a.title AS title, a.slug AS slug, a.category AS category,
-                a.tags_json AS tags_json, a.publish_remote_url AS url
+                a.tags_json AS tags_json, a.publish_remote_url AS url,
+                json_extract(a.seo_json, '$.metaDescription') AS summary
          FROM articles a
          JOIN workflows w ON w.id = a.workflow_id
          WHERE w.status = 'published' AND a.review_state = 'published'
@@ -273,6 +275,7 @@ export class ArticleRepository implements IRepositoryContract<ArticleRecord> {
       category: string | null;
       tags_json: string;
       url: string;
+      summary: unknown;
     }>;
     return rows.map((row) => ({
       workflowId: row.workflow_id,
@@ -280,7 +283,8 @@ export class ArticleRepository implements IRepositoryContract<ArticleRecord> {
       slug: row.slug,
       category: row.category,
       tags: JSON.parse(row.tags_json) as string[],
-      url: row.url
+      url: row.url,
+      summary: typeof row.summary === "string" && row.summary.trim() ? row.summary : null
     }));
   }
 

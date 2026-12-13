@@ -263,12 +263,14 @@ export interface MemoryPort {
   /** Live articles with a public address, newest first. Optional: only the persistent store has it. */
   listPublishedArticles?(options?: { publisherId?: string; limit?: number }): Promise<
     Array<{
-      workflowId: string;
+      /** Null for a live post read from the blog rather than written by a run (ADR-065). */
+      workflowId: string | null;
       title: string;
       slug: string | null;
       category: string | null;
       tags: string[];
       url: string;
+      summary?: string | null;
     }>
   >;
   /** A published or parked article of another run with this slug or title. */
@@ -328,6 +330,14 @@ export interface SemanticIndexPort {
   findSimilar(params: { text: string; excludeWorkflowId?: string }): Promise<SemanticMatch | null>;
   /** Stores (or replaces) the vector of a run's article so later runs are compared with it. */
   remember(params: { workflowId: string; text: string }): Promise<void>;
+  /**
+   * Cosine similarity of `text` with each candidate, in order (ADR-065). A candidate's vector is
+   * stored by `kind` and `key` and reused while its text is unchanged. Optional.
+   */
+  relatedness?(params: {
+    text: string;
+    candidates: Array<{ kind: "article" | "post"; key: string; text: string }>;
+  }): Promise<number[]>;
 }
 
 /** The text an article is embedded by: its title and meta description. */

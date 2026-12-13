@@ -1,7 +1,10 @@
 import type { Database } from "better-sqlite3";
 
-/** What a vector stands for: a stored article (by run id) or a topic candidate (by URL key). */
-export type EmbeddingKind = "article" | "topic";
+/**
+ * What a vector stands for: a stored article (by run id), a topic candidate (by URL key) or a
+ * live post of the blog (by address, ADR-065).
+ */
+export type EmbeddingKind = "article" | "topic" | "post";
 
 export interface StoredEmbedding {
   vector: Float32Array;

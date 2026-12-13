@@ -35,6 +35,7 @@ export interface SemanticIndex extends SemanticIndexPort {
   backfill(): Promise<{ model: string; embedded: number }>;
   /** Cosine similarity of every text with every reference (rows: texts). Nothing is stored. */
   similarities(texts: string[], references: string[]): Promise<number[][]>;
+  relatedness: NonNullable<SemanticIndexPort["relatedness"]>;
 }
 
 export interface SemanticIndexOptions {
@@ -160,6 +161,44 @@ export function createSemanticIndex(options: SemanticIndexOptions): SemanticInde
         if (best) matches.set(key, best);
       }
       return matches;
+    },
+
+    async relatedness({ text, candidates }) {
+      if (candidates.length === 0 || !text.trim()) return candidates.map(() => 0);
+      // An article's stored vector is the one the duplicate check made, and stays its own (never
+      // replaced here); a post's is stored on first use and reused while its text is unchanged.
+      const vectors: Array<ArrayLike<number> | undefined> = [];
+      const missing: Array<{
+        index: number;
+        kind: "article" | "post";
+        key: string;
+        text: string;
+        textHash: string;
+      }> = [];
+      candidates.forEach((candidate, index) => {
+        const textHash = hashText(candidate.text);
+        const stored = store.get(candidate.kind, candidate.key, modelId);
+        if (stored && (candidate.kind === "article" || stored.textHash === textHash)) {
+          vectors[index] = stored.vector;
+        } else if (candidate.text.trim()) missing.push({ index, ...candidate, textHash });
+      });
+      const embedded = await embed([text, ...missing.map((candidate) => candidate.text)]);
+      missing.forEach((candidate, offset) => {
+        const vector = embedded[offset + 1]!;
+        store.put({
+          kind: candidate.kind,
+          refId: candidate.key,
+          model: modelId,
+          vector,
+          textHash: candidate.textHash
+        });
+        vectors[candidate.index] = vector;
+      });
+      const query = embedded[0]!;
+      return candidates.map((_, index) => {
+        const vector = vectors[index];
+        return vector ? cosineSimilarity(query, vector) : 0;
+      });
     },
 
     async similarities(texts, references) {

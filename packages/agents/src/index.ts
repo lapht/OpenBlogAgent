@@ -35,7 +35,10 @@ export {
   selectRelatedArticles,
   type InternalLink,
   type PublishedArticle,
-  type RelatedQuery
+  type RelatedQuery,
+  relatedArticleText,
+  relatedQueryText,
+  type RelatedRanking
 } from "./links/related";
 export {
   checkProfile,

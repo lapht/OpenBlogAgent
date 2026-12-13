@@ -57,6 +57,21 @@ export interface ExistingPost {
   url?: string;
 }
 
+/** A post that is live on the target, as internal linking needs it (ADR-065). */
+export interface SitePost {
+  /** The target's own id of the post. */
+  id: string;
+  url: string;
+  title: string;
+  slug: string | null;
+  /** Plain-text excerpt; null when the post has none. */
+  excerpt: string | null;
+  publishedAt: string | null;
+}
+
+/** Posts read from a target at most, newest first. */
+export const MAX_SITE_POSTS = 1000;
+
 export interface IPublisher {
   id: Identifier;
   name: string;
@@ -75,6 +90,11 @@ export interface IPublisher {
    * Resolves with what was done; throws with the reason. Optional: targets without drafts lack it.
    */
   unpublish?(slug: string): Promise<{ detail: string }>;
+  /**
+   * The posts that are live on the target, newest first, at most `MAX_SITE_POSTS` (ADR-065).
+   * Read-only; throws with the reason. Optional: targets without addresses lack it.
+   */
+  listLivePosts?(): Promise<SitePost[]>;
 }
 
 export interface PublisherManagerConfig {
@@ -91,4 +111,6 @@ export interface IPublisherManager {
   ): Promise<ExistingPost | null>;
   /** Sets a live post back to draft on the selected publisher; throws when it cannot. */
   unpublish?(slug: string, options?: { publisherId?: string }): Promise<{ detail: string }>;
+  /** The live posts of the selected publisher; null when it cannot list them. */
+  listLivePosts?(options?: { publisherId?: string }): Promise<SitePost[] | null>;
 }

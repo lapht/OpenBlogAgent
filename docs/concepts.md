@@ -69,7 +69,7 @@ A run can be capped with `OPENBLOG_MAX_TOKENS_PER_RUN` and `OPENBLOG_MAX_COST_PE
 
 ## Internal links and grounded generation
 
-- **Internal links** (`OPENBLOG_INTERNAL_LINKS_MAX` > 0): the writer is offered related live articles of the same site with their real addresses, and the gate rejects links to other pages of the site. See [Operations](operations.md#internal-links).
+- **Internal links** (`OPENBLOG_INTERNAL_LINKS_MAX` > 0, 3 by default with the autopilot): the writer is offered related live articles of the same site with their real addresses, the blog's older posts included and ranked by meaning with embeddings, and the gate rejects links to other pages of the site. See [Operations](operations.md#internal-links).
 - **Grounded generation**: a brief's `sources` are read through the safe fetcher (SSRF-safe: private addresses are refused), given to the planner and writer as untrusted reference material, and the article must cite them in a references section. See [Operations](operations.md#grounded-generation).
 
 ## Settings and credentials

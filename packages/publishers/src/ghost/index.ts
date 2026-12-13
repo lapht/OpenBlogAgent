@@ -8,8 +8,11 @@ import type {
   PublishArticle,
   PublishResult,
   PublisherValidationIssue,
-  PublisherValidationResult
+  PublisherValidationResult,
+  SitePost
 } from "../types";
+import { MAX_SITE_POSTS } from "../types";
+import { plainText, SITE_POSTS_PAGE_SIZE } from "../site-posts";
 import { markdownToSafeHtml } from "../wordpress/markdown";
 import {
   GHOST_ACCEPT_VERSION,
@@ -32,6 +35,23 @@ const postSchema = z.object({
 });
 
 const postsResponseSchema = z.object({ posts: z.array(postSchema).min(1) });
+
+const livePostsSchema = z.object({
+  posts: z.array(
+    z.object({
+      id: z.string().min(1),
+      url: z.string().url(),
+      title: z.string().nullable().optional(),
+      slug: z.string().optional(),
+      custom_excerpt: z.string().nullable().optional(),
+      published_at: z.string().nullable().optional()
+    })
+  ),
+  meta: z
+    .object({ pagination: z.object({ pages: z.number().optional() }).partial() })
+    .partial()
+    .optional()
+});
 
 /** Ghost caps the custom excerpt at 300 characters. */
 const MAX_EXCERPT_LENGTH = 300;
@@ -193,6 +213,50 @@ export class GhostPublisher implements IPublisher {
       { timeoutMs: this.config.timeoutMs }
     );
     return { detail: `Post ${existing.id} set back to draft` };
+  }
+
+  /** The published posts, newest first, page by page (ADR-065). Read-only. */
+  async listLivePosts(): Promise<SitePost[]> {
+    const base = ghostAdminBase(this.config.endpoint);
+    const posts: SitePost[] = [];
+    for (let page = 1; posts.length < MAX_SITE_POSTS; page += 1) {
+      const query = new URLSearchParams({
+        filter: "status:published",
+        limit: String(SITE_POSTS_PAGE_SIZE),
+        page: String(page),
+        order: "published_at desc",
+        fields: "id,url,title,slug,custom_excerpt,published_at"
+      });
+      const response = await ghostFetch(
+        `${base}/posts/?${query.toString()}`,
+        { method: "GET", headers: this.headers() },
+        { timeoutMs: this.config.timeoutMs }
+      );
+      const parsed = livePostsSchema.safeParse(await response.json().catch(() => undefined));
+      if (!parsed.success) {
+        throw new GhostRequestError(
+          "unexpected_response",
+          "Ghost returned an invalid response when listing the published posts",
+          response.status
+        );
+      }
+      for (const post of parsed.data.posts) {
+        const title = plainText(post.title, 300);
+        if (!title) continue;
+        posts.push({
+          id: post.id,
+          url: post.url,
+          title,
+          slug: post.slug || null,
+          excerpt: plainText(post.custom_excerpt),
+          publishedAt: post.published_at ?? null
+        });
+      }
+      const pages = parsed.data.meta?.pagination?.pages;
+      if (parsed.data.posts.length < SITE_POSTS_PAGE_SIZE || (pages !== undefined && page >= pages))
+        break;
+    }
+    return posts.slice(0, MAX_SITE_POSTS);
   }
 
   /** Read-only lookup used by the duplicate policy; failures are thrown to the caller. */

@@ -49,7 +49,8 @@ export const SETTING_GROUPS = [
       "OPENBLOG_GHOST_STATUS",
       "OPENBLOG_ALLOW_DUPLICATES",
       "OPENBLOG_DUPLICATE_SEMANTIC_THRESHOLD",
-      "OPENBLOG_INTERNAL_LINKS_MAX"
+      "OPENBLOG_INTERNAL_LINKS_MAX",
+      "OPENBLOG_INTERNAL_LINKS_MIN_SIMILARITY"
     ]
   },
   {
@@ -309,7 +310,9 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
   OPENBLOG_SCHEDULE_LOCK_TTL_MINUTES:
     "After this long the lock of a run-once whose process died is taken over; keep it above the longest run",
   OPENBLOG_INTERNAL_LINKS_MAX:
-    "Related published articles of the same site offered to the writer as links (0 to 10); 0 turns the feature off",
+    "Related live articles of the blog (its older posts included) offered to the writer as links (0 to 10); 0 turns the feature off. Unset: 3 with the autopilot, otherwise off",
+  OPENBLOG_INTERNAL_LINKS_MIN_SIMILARITY:
+    "With embeddings on, live articles less similar in meaning than this (0 to 1) are not offered as links",
   OPENBLOG_SOURCES_ALLOW_PARTIAL:
     "A source page that cannot be read is skipped (and logged) instead of failing the run",
   OPENBLOG_SOURCES_MAX_CHARS_PER_SOURCE: "Characters of text kept from one page",

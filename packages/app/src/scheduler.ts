@@ -22,6 +22,7 @@ import {
 } from "./autopilot-guard";
 import type { ProfileService } from "./profile";
 import type { TopicSelector } from "./selection";
+import type { SitePostService } from "./site-posts";
 import type { CollectOutcome, ResearchService } from "./research";
 
 const LOCK_NAME = "schedule-run-once";
@@ -170,6 +171,8 @@ export interface SchedulerServiceOptions {
   research: ResearchService;
   /** The editorial profile, kept current before each collection (ADR-060). */
   profile?: ProfileService;
+  /** The blog's live posts, read again once a day for internal links (ADR-065). */
+  sitePosts?: Pick<SitePostService, "ensure">;
   /** How the autopilot picks the next topic (ADR-062); without it, the best `new` one by score. */
   selector?: TopicSelector;
   /**
@@ -485,6 +488,8 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
       }
       // Rebuilt when the subjects changed or it expired; a failure keeps the old one (never throws).
       const profile = await options.profile?.ensure();
+      // Once a day: the blog's posts that new articles may link to (never throws).
+      await options.sitePosts?.ensure();
       const collected = collect ? (await research.collect()).counts : undefined;
       const common: Common = { recovered, ...(collected ? { collected } : {}) };
 

@@ -45,6 +45,7 @@ import { createTopicSelector } from "./selection";
 import { createSchedulerService, type SchedulerService } from "./scheduler";
 import { createSettingsService, openSecrets, type SettingsService } from "./settings";
 import { createEmbeddingProvider, createSemanticIndex, type SemanticIndex } from "./semantic";
+import { createSitePostService, internalLinksMax, type SitePostService } from "./site-posts";
 import { createAccessService, type AccessService } from "./access";
 import { createDryRunPublisher, trialWorkspace, type TrialResult } from "./trial";
 import { loadStaticTaxonomy } from "./taxonomy";
@@ -118,6 +119,13 @@ export {
   type ResearchService
 } from "./research";
 export { createAutoSources, MAX_ACTIVE_FEEDS, type AutoSources } from "./auto-sources";
+export {
+  createSitePostService,
+  internalLinksMax,
+  SITE_SYNC_INTERVAL_HOURS,
+  type SitePostService,
+  type SiteSyncResult
+} from "./site-posts";
 export {
   chooseArticleType,
   createTopicSelector,
@@ -226,6 +234,11 @@ export interface Application {
    * without the SQLite store.
    */
   semantic?: SemanticIndex;
+  /**
+   * The blog's live posts read from the default publisher, for internal links (ADR-065). Absent
+   * without the SQLite store.
+   */
+  sitePosts?: SitePostService;
   /** Stored runtime settings; absent without `overrides.environment` or the SQLite store. */
   settings?: SettingsService;
   /** Dashboard access (setup code, password, sessions, learned hosts); absent without the SQLite store. */
@@ -260,6 +273,7 @@ interface Runtime {
   scheduler?: SchedulerService;
   profile?: ProfileService;
   semantic?: SemanticIndex;
+  sitePosts?: SitePostService;
   info: Application["info"];
 }
 
@@ -422,9 +436,10 @@ async function buildRuntime(
     memory,
     prompts,
     internalLinks: {
-      max: config.OPENBLOG_INTERNAL_LINKS_MAX,
+      max: internalLinksMax(config),
       publisherId: config.OPENBLOG_DEFAULT_PUBLISHER,
-      siteOrigin: siteOrigin(config)
+      siteOrigin: siteOrigin(config),
+      minSimilarity: config.OPENBLOG_INTERNAL_LINKS_MIN_SIMILARITY
     },
     sources: {
       reader: createSourceReader(fetcher),
@@ -506,6 +521,18 @@ async function buildRuntime(
       })
     : undefined;
 
+  const sitePublisherId = config.OPENBLOG_DEFAULT_PUBLISHER ?? defaultPublisher?.id;
+  const sitePosts =
+    memoryStore && sitePublisherId
+      ? createSitePostService({
+          publisherId: sitePublisherId,
+          store: memoryStore.sitePosts,
+          listLivePosts: () => publisherManager.listLivePosts({ publisherId: sitePublisherId }),
+          logger,
+          clock: overrides.clock
+        })
+      : undefined;
+
   const research = memoryStore
     ? createResearchService({
         config,
@@ -539,6 +566,7 @@ async function buildRuntime(
     }),
     research,
     semantic,
+    sitePosts,
     scheduler:
       memoryStore && research
         ? createSchedulerService({
@@ -564,6 +592,7 @@ async function buildRuntime(
             },
             research,
             profile,
+            ...(sitePosts && internalLinksMax(config) > 0 ? { sitePosts } : {}),
             selector: createTopicSelector({
               config,
               research,
@@ -785,6 +814,9 @@ export async function createApplication(
     },
     get semantic() {
       return current.semantic;
+    },
+    get sitePosts() {
+      return current.sitePosts;
     },
     get info() {
       return current.info;

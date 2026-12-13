@@ -355,8 +355,16 @@ export const envSchema = z.object({
   /** Text of the AI transparency note instead of the built-in one, in the blog's language. */
   OPENBLOG_AI_NOTE_TEXT: optionalString().pipe(z.string().max(500).optional()),
 
-  /** Related published articles the writer may link to (0: off). Only articles with a public address on the same target are offered. */
-  OPENBLOG_INTERNAL_LINKS_MAX: z.coerce.number().int().min(0).max(10).default(0),
+  /**
+   * Related live articles the writer may link to (0: off). Only articles with a public address on
+   * the same target are offered. Unset: 3 with the autopilot on, otherwise off (ADR-065).
+   */
+  OPENBLOG_INTERNAL_LINKS_MAX: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.coerce.number().int().min(0).max(10).optional()
+  ),
+  /** With embeddings, live articles less similar in meaning than this are not offered as links. */
+  OPENBLOG_INTERNAL_LINKS_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.5),
 
   /**
    * What the blog is about, one subject per line or comma (set by the setup wizard). The agent

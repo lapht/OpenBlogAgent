@@ -354,6 +354,29 @@ const migrations: Migration[] = [
   // v19: the model's editorial judgment of a candidate, kept with it (ADR-062).
   (db) => {
     addMissingColumns(db, "topic_candidates", { judgment_json: "TEXT" });
+  },
+
+  // v20: the live posts of the blog, read from the publisher, for internal links (ADR-065).
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS site_posts (
+        publisher_id TEXT NOT NULL,
+        post_id TEXT NOT NULL,
+        url TEXT NOT NULL,
+        title TEXT NOT NULL,
+        slug TEXT,
+        excerpt TEXT,
+        published_at TEXT,
+        synced_at TEXT NOT NULL,
+        PRIMARY KEY (publisher_id, post_id)
+      );
+      CREATE TABLE IF NOT EXISTS site_syncs (
+        publisher_id TEXT PRIMARY KEY,
+        synced_at TEXT NOT NULL,
+        posts INTEGER NOT NULL,
+        error TEXT
+      );
+    `);
   }
 ];
 
