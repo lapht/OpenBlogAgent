@@ -3,7 +3,12 @@ import type { FastifyInstance } from "fastify";
 import type { Application } from "@openblog/app";
 import { BacklogError } from "@openblog/app";
 import { ApprovalError, ReviewError } from "@openblog/graph";
-import { articleBriefSchema, formatBriefIssues, type ArticleBrief } from "@openblog/types";
+import {
+  ARTICLE_TYPES,
+  articleBriefSchema,
+  formatBriefIssues,
+  type ArticleBrief
+} from "@openblog/types";
 import { ZodError } from "zod";
 
 import { ApiError } from "../errors";
@@ -61,6 +66,11 @@ const startBody = {
       maxItems: 5,
       items: { type: "string", format: "uri", maxLength: 2000, pattern: "^https?://" },
       description: "Pages the article is grounded in; read first and listed as references."
+    },
+    articleType: {
+      type: "string",
+      enum: [...ARTICLE_TYPES],
+      description: "Article type: its structure, length and extra checks follow it (ADR-063)."
     }
   },
   required: ["topic"],
@@ -110,6 +120,10 @@ const runSummary = {
       type: "object",
       additionalProperties: { type: "string" },
       description: "The model each step last used."
+    },
+    articleType: {
+      type: ["string", "null"],
+      description: "The article type of the brief (ADR-063); null without one."
     }
   }
 } as const;

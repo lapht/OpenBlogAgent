@@ -40,6 +40,7 @@ export function briefValues(brief: ArticleBrief | undefined): Record<string, str
     "brief.targetKeyword": brief?.targetKeyword ?? "",
     "brief.secondaryKeywords": brief?.secondaryKeywords?.join(", ") ?? "",
     "brief.notes": brief?.notes ?? "",
+    "brief.articleType": brief?.articleType ?? "",
     "brief.minWords": brief?.minWords === undefined ? "" : String(brief.minWords),
     "brief.maxWords": brief?.maxWords === undefined ? "" : String(brief.maxWords)
   };

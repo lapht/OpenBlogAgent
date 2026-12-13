@@ -144,7 +144,8 @@ Options:
 
 Brief options (generate, topics accept and topics generate; each overrides the same field of --brief):
   --brief <file>       YAML or JSON file with the brief: topic, language, audience, tone,
-                       targetKeyword, secondaryKeywords, minWords, maxWords, notes
+                       targetKeyword, secondaryKeywords, minWords, maxWords, notes,
+                       articleType
   --language <code>    Language of the article, e.g. en or it
   --audience <text>    Who the article is for
   --tone <text>        Tone of voice
@@ -152,6 +153,7 @@ Brief options (generate, topics accept and topics generate; each overrides the s
   --min-words <n>      Minimum article length in words
   --max-words <n>      Maximum article length in words
   --notes <text>       Editorial notes for the writers
+  --type <type>        Article type: news, tutorial, guide, comparison, list or analysis
   --source <url>       Ground the article in this page and list it as a reference (repeatable, up to 5)
   -h, --help           Show this help
   -v, --version        Print the version
@@ -199,6 +201,7 @@ export function parseCommand(argv: string[]): ParsedCommand {
         "min-words": { type: "string" },
         "max-words": { type: "string" },
         notes: { type: "string" },
+        type: { type: "string" },
         source: { type: "string", multiple: true }
       }
     });
@@ -465,6 +468,7 @@ const BRIEF_FLAGS = [
   "min-words",
   "max-words",
   "notes",
+  "type",
   "source"
 ] as const;
 
@@ -516,6 +520,7 @@ function briefFieldsFromValues(values: BriefFlagValues): Record<string, unknown>
     maxWords:
       values["max-words"] === undefined ? undefined : wordCount("max-words", values["max-words"]),
     notes: values.notes,
+    articleType: values.type,
     sources: values.source
   };
   const override = Object.fromEntries(

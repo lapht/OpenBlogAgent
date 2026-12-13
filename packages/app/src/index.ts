@@ -119,7 +119,9 @@ export {
 } from "./research";
 export { createAutoSources, MAX_ACTIVE_FEEDS, type AutoSources } from "./auto-sources";
 export {
+  chooseArticleType,
   createTopicSelector,
+  MAX_SAME_TYPE,
   isTimely,
   pickBest,
   rotationRanks,

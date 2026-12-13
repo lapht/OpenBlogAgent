@@ -66,6 +66,8 @@ export interface CandidateJudgment {
   /** Higher is worse: thin, misleading, controversial or hard to ground. */
   risk: number;
   reason: string;
+  /** Article types that suit it, best first (ADR-063); absent on judgments stored before types. */
+  types?: string[];
   model: string | null;
   judgedAt: string;
 }

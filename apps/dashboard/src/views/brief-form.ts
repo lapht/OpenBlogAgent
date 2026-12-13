@@ -1,5 +1,5 @@
 import { field, h } from "../dom.js";
-import type { BriefFormValues } from "../state.js";
+import { ARTICLE_TYPE_OPTIONS, type BriefFormValues } from "../state.js";
 
 export const textInput = (
   name: string,
@@ -20,7 +20,17 @@ export function briefFields(): HTMLElement[] {
       field("Target keyword", textInput("targetKeyword", { maxlength: "100" })),
       field("Secondary keywords", textInput("secondaryKeywords"), "Comma-separated"),
       field("Min words", textInput("minWords", { inputmode: "numeric" })),
-      field("Max words", textInput("maxWords", { inputmode: "numeric" }))
+      field("Max words", textInput("maxWords", { inputmode: "numeric" })),
+      field(
+        "Article type",
+        h(
+          "select",
+          { name: "articleType" },
+          h("option", { value: "" }, "Generic article"),
+          ARTICLE_TYPE_OPTIONS.map(([value, label]) => h("option", { value }, label))
+        ),
+        "Sets the structure, the length and extra checks"
+      )
     ),
     field("Notes for the writers", textarea("notes")),
     field(
@@ -37,7 +47,11 @@ export function fillForm(form: HTMLFormElement, values: BriefFormValues): void {
     const control = form.elements.namedItem(name);
     if (control instanceof HTMLInputElement && control.type === "checkbox") {
       control.checked = Boolean(value);
-    } else if (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) {
+    } else if (
+      control instanceof HTMLInputElement ||
+      control instanceof HTMLTextAreaElement ||
+      control instanceof HTMLSelectElement
+    ) {
       control.value = String(value ?? "");
     }
   }

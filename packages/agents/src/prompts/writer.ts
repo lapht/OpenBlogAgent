@@ -2,6 +2,8 @@ import type { ArticleBrief } from "@openblog/types";
 
 import { DEFAULT_ARTICLE_RULES } from "../quality";
 
+import { writerTypeLines } from "../article-types";
+
 import { briefLines, briefValues, languageLines } from "./brief";
 import { renderPromptTemplate } from "./overrides";
 import {
@@ -11,7 +13,7 @@ import {
   type SourceNote
 } from "./sources";
 
-export const WRITER_PROMPT_VERSION = "3";
+export const WRITER_PROMPT_VERSION = "4";
 
 export interface WriterPromptOptions {
   /** Problems found in a previous attempt, to be fixed by this one. */
@@ -53,6 +55,7 @@ export function buildWriterPrompt(
       "- Write the whole article in {language}, including headings. Keep code, commands and proper names as they are."
     ),
     ...briefLines(brief, ["audience", "tone", "keywords", "notes"]),
+    ...writerTypeLines(brief?.articleType),
     ...sourceNoteLines(sources),
     ...referenceRequirementLines(sources, brief?.language),
     ...internalLinkLines(internalLinks)

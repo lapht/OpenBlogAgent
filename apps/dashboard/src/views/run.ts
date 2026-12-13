@@ -9,7 +9,8 @@ import {
   formatRelative,
   formatTokens,
   isActive,
-  startPoller
+  startPoller,
+  articleTypeLabel
 } from "../state.js";
 import { statusBadge } from "./runs.js";
 
@@ -79,6 +80,11 @@ function briefFacts(brief: Record<string, unknown> | null): HTMLElement | null {
         ? value.join(", ")
         : String(value);
   return definition([
+    [
+      "Article type",
+      articleTypeLabel(typeof brief.articleType === "string" ? brief.articleType : null) ??
+        undefined
+    ],
     ["Language", show(brief.language)],
     ["Audience", show(brief.audience)],
     ["Tone", show(brief.tone)],
