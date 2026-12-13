@@ -136,6 +136,7 @@ describe("workflow logging", () => {
       "duplicate_check",
       "quality",
       "classification",
+      "finish",
       "publisher"
     ]);
     for (const line of steps) {

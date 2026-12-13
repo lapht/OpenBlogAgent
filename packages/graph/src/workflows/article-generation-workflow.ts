@@ -6,12 +6,14 @@ import {
   createClassificationAgent,
   createEditorAgent,
   createEditorialReviewAgent,
+  createFactCheckAgent,
   createPlannerAgent,
   createSeoAgent,
   createWriterAgent,
   type ArticleValidationRules,
   DEFAULT_ARTICLE_RULES,
   type EditorialReview,
+  finishArticle,
   formatViolations,
   overridesFor,
   plannerOutlineSchema,
@@ -20,6 +22,7 @@ import {
   type SeoOutput,
   seoOutputSchema,
   type SourceNote,
+  stripFinishing,
   validateArticle
 } from "@openblog/agents";
 import { withLogContext, withScope, type ILogger } from "@openblog/logger";
@@ -160,6 +163,31 @@ const reviewSchema = z.object({
   overall: z.number(),
   rationale: z.string()
 });
+
+/** One claim of the verification report, as stored with the `fact_check` step (ADR-064). */
+const checkedClaimSchema = z.object({
+  claim: z.string(),
+  verdict: z.enum(["supported", "unsupported", "contradicted"]),
+  /** 1-based number of the source; null when none backs or contradicts it. */
+  source: z.number().nullable(),
+  url: z.string().nullable(),
+  excerpt: z.string().nullable()
+});
+
+/** The verification report of a run (ADR-064). */
+const verificationSchema = z.object({
+  checkedAt: z.string(),
+  /** Claims the first check found in the article as written. */
+  checked: z.number(),
+  /** Sources the claims were checked against. */
+  sources: z.number(),
+  /** The claims of the final article with their verdicts. */
+  claims: z.array(checkedClaimSchema),
+  /** Claims of the first check the sources did not back, which the fix rewrote or removed. */
+  corrected: z.array(checkedClaimSchema)
+});
+
+export type VerificationReport = z.infer<typeof verificationSchema>;
 
 /** `needs_review`: the quality gate rejected the article; it is stored and nothing was published. */
 export type WorkflowRunStatus =
@@ -431,6 +459,17 @@ export interface CreateArticleGenerationWorkflowOptions {
   semantic?: SemanticIndexPort;
   /** When articles go live. Defaults to `draft`: never live without `approve`. */
   publicationPolicy?: PublicationPolicy;
+  /**
+   * Claim check of grounded runs (ADR-064): every factual claim is checked against the sources,
+   * unsupported ones are rewritten or removed, and any left fails the gate. Off unless enabled.
+   */
+  factCheck?: { enabled: boolean };
+  /**
+   * What is added below every article for the reader (ADR-064): the numbered sources and the
+   * verification box always, when there are some; the AI transparency note unless `aiNote` is false.
+   * Without this option nothing is added but the sources.
+   */
+  finishing?: { aiNote: false | { text?: string } };
   /** Optional LLM second opinion on articles that passed the deterministic gate. Off by default. */
   review?: {
     enabled?: boolean;
@@ -518,6 +557,10 @@ const graphState = Annotation.Root({
   duplicate: optional<DuplicateInfo>(),
   llmUsage: optional<LlmUsage>(),
   review: optional<EditorialReview>(),
+  /** The claim check of a grounded run (ADR-064). */
+  verification: optional<VerificationReport>(),
+  /** The article as the reader gets it: citations linked, sources, verification box, AI note. */
+  finishedText: optional<string>(),
   /** Steps restored from a previous run; their nodes are skipped. */
   completedSteps: optional<string[]>()
 });
@@ -545,6 +588,7 @@ const stepOutputSchemas: Record<string, z.ZodType<ArticleWorkflowUpdate, z.ZodTy
   find_links: z.object({ internalLinks: z.array(internalLinkSchema) }),
   writer: z.object({ article: nonEmptyTextSchema }),
   editor: z.object({ editedText: nonEmptyTextSchema }),
+  fact_check: z.object({ editedText: nonEmptyTextSchema, verification: verificationSchema }),
   seo: z.object({ seoOutput: seoOutputSchema }),
   duplicate_check: z.object({ duplicate: duplicateSchema.optional() }),
   quality: z.object({
@@ -558,6 +602,7 @@ const stepOutputSchemas: Record<string, z.ZodType<ArticleWorkflowUpdate, z.ZodTy
     qualityViolations: z.array(violationSchema).optional()
   }),
   classification: classificationSchema,
+  finish: z.object({ finishedText: nonEmptyTextSchema }),
   publisher: z.object({ publishResult: publishResultSchema })
 };
 
@@ -611,9 +656,14 @@ function required<T>(value: T | undefined, field: string): T {
   return value;
 }
 
-/** The article as it should be published: the edited text once the editor has run. */
+/** The article as the checks see it: the edited text once the editor has run. */
 function currentArticle(state: ArticleWorkflowState): string {
   return state.editedText ?? required(state.article, "article");
+}
+
+/** The article as it is published and stored: finished for the reader once `finish` has run. */
+function publishedArticle(state: ArticleWorkflowState): string {
+  return state.finishedText ?? currentArticle(state);
 }
 
 /** Executions of each step in the run in progress, so log lines can say which attempt they belong to. */
@@ -838,6 +888,8 @@ export function createArticleGenerationWorkflow(
     }
     return set;
   }
+  const factCheckEnabled = options.factCheck?.enabled ?? false;
+  const factCheckAgent = createFactCheckAgent(llmFor("review"));
   const linksEnabled =
     (options.internalLinks?.max ?? 0) > 0 && memory?.listPublishedArticles !== undefined;
   const reviewEnabled = options.review?.enabled ?? false;
@@ -993,6 +1045,47 @@ export function createArticleGenerationWorkflow(
       })
     )
     .addNode(
+      "fact_check",
+      step("fact_check", stepContext, async (state) => {
+        const brief = requiredBrief(state);
+        const sources = required(sourceNotes(state), "sources");
+        const urlOf = (n: number | null) => (n === null ? null : (sources[n - 1]?.url ?? null));
+        const stored = (claims: Awaited<ReturnType<typeof factCheckAgent.verify>>) =>
+          claims.map((claim) => ({ ...claim, url: urlOf(claim.source) }));
+        const input = { sources, language: brief.language };
+
+        let editedText = currentArticle(state);
+        const first = await factCheckAgent.verify({ ...input, article: editedText });
+        const problems = first.filter((claim) => claim.verdict !== "supported");
+        let claims = first;
+        if (problems.length > 0) {
+          editedText = nonEmptyTextSchema.parse(
+            await factCheckAgent.fix({ ...input, article: editedText, claims: problems })
+          );
+          claims = await factCheckAgent.verify({ ...input, article: editedText });
+        }
+        const left = claims.filter((claim) => claim.verdict !== "supported");
+
+        logger[left.length > 0 ? "warn" : "info"]("Fact-check finished", {
+          claims: first.length,
+          corrected: problems.length,
+          unsupported: left.length,
+          topic: state.topic
+        });
+
+        return {
+          editedText,
+          verification: {
+            checkedAt: new Date().toISOString(),
+            checked: first.length,
+            sources: sources.length,
+            claims: stored(claims),
+            corrected: stored(problems)
+          }
+        };
+      })
+    )
+    .addNode(
       "seo",
       step("seo", stepContext, async (state) => {
         const seoOutput = seoOutputSchema.parse(
@@ -1080,6 +1173,10 @@ export function createArticleGenerationWorkflow(
             keyword: requiredBrief(state).targetKeyword,
             language: requiredBrief(state).language,
             articleType: requiredBrief(state).articleType,
+            numberedSources: state.sources?.map((source) => [source.url, source.finalUrl]),
+            unsupportedClaims: state.verification?.claims
+              .filter((claim) => claim.verdict !== "supported")
+              .map((claim) => claim.claim),
             sources: state.sources
               ? [...new Set(state.sources.flatMap((source) => [source.url, source.finalUrl]))]
               : undefined,
@@ -1157,7 +1254,15 @@ export function createArticleGenerationWorkflow(
       "regenerate",
       step("regenerate", stepContext, async (state) => {
         // The writer, editor, seo and quality nodes must run again, also on a resumed run.
-        const redo = ["writer", "editor", "seo", "duplicate_check", "quality", "editorial_review"];
+        const redo = [
+          "writer",
+          "editor",
+          "fact_check",
+          "seo",
+          "duplicate_check",
+          "quality",
+          "editorial_review"
+        ];
         return {
           regenerations: state.regenerations + 1,
           qualityFeedback: formatViolations(state.qualityViolations ?? []),
@@ -1186,6 +1291,28 @@ export function createArticleGenerationWorkflow(
       })
     )
     .addNode(
+      "finish",
+      step("finish", stepContext, async (state) => {
+        const verification = state.verification;
+        const finishedText = finishArticle(currentArticle(state), {
+          language: requiredBrief(state).language,
+          sources: state.sources?.map(({ url, title }) => ({ url, title })),
+          verification: verification && {
+            checkedAt: verification.checkedAt,
+            claims: verification.checked,
+            sources: verification.sources,
+            corrected: Math.max(
+              0,
+              verification.corrected.length -
+                verification.claims.filter((claim) => claim.verdict !== "supported").length
+            )
+          },
+          aiNote: options.finishing?.aiNote ?? false
+        });
+        return { finishedText };
+      })
+    )
+    .addNode(
       "publisher",
       step("publisher", stepContext, async (state) => {
         const seoOutput = required(state.seoOutput, "seoOutput");
@@ -1194,7 +1321,7 @@ export function createArticleGenerationWorkflow(
           title: seoOutput.title,
           slug: seoOutput.slug,
           summary: seoOutput.metaDescription,
-          content: currentArticle(state),
+          content: publishedArticle(state),
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
           tags: required(state.tags, "tags"),
@@ -1222,7 +1349,10 @@ export function createArticleGenerationWorkflow(
     .addConditionalEdges("planner", () => (linksEnabled ? "find_links" : "writer"))
     .addEdge("find_links", "writer")
     .addEdge("writer", "editor")
-    .addEdge("editor", "seo")
+    .addConditionalEdges("editor", (state) =>
+      factCheckEnabled && state.sources?.length ? "fact_check" : "seo"
+    )
+    .addEdge("fact_check", "seo")
     .addEdge("seo", "duplicate_check")
     .addConditionalEdges("duplicate_check", (state) =>
       state.duplicate && !state.force ? END : "quality"
@@ -1236,7 +1366,8 @@ export function createArticleGenerationWorkflow(
     .addEdge("editorial_review", "classification")
     .addEdge("regenerate", "writer")
     // A rejected article is still classified so a reviewer can publish it later.
-    .addConditionalEdges("classification", (state) =>
+    .addEdge("classification", "finish")
+    .addConditionalEdges("finish", (state) =>
       state.qualityPassed && policy !== "publish_after_approval" ? "publisher" : END
     )
     .addEdge("publisher", END)
@@ -1354,7 +1485,10 @@ export function createArticleGenerationWorkflow(
       const output: ArticleWorkflowOutput = {
         article: required(finalState.article, "article"),
         category: required(finalState.category, "category"),
-        editedText: required(finalState.editedText, "editedText"),
+        editedText: publishedArticle({
+          ...finalState,
+          editedText: required(finalState.editedText, "editedText")
+        }),
         seoOutput: required(finalState.seoOutput, "seoOutput"),
         tags: required(finalState.tags, "tags"),
         topic: finalState.topic,
@@ -1778,7 +1912,7 @@ export function createArticleGenerationWorkflow(
                 ...(keepSources ? { sources: restored.sources } : {}),
                 ...(keepLinks ? { internalLinks: restored.internalLinks } : {}),
                 reviewerFeedback: feedback,
-                previousArticle: article?.editedMarkdown,
+                previousArticle: article ? stripFinishing(article.editedMarkdown) : undefined,
                 ownSlug: sentDraft ? (article?.slug ?? undefined) : undefined
               },
               // The budget covers the whole run, so what the first version spent still counts.

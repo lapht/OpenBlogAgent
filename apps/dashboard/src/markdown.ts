@@ -29,8 +29,10 @@ function inline(text: string): string {
     .replace(/`([^`]+)`/g, (_m, code: string) => hold(`<code>${escapeHtml(code)}</code>`));
   html = escapeHtml(html);
   html = html.replace(
-    /(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;[^)]*&quot;)?\)/g,
-    (_m, bang: string, label: string, url: string) => {
+    // The label may hold escaped brackets or one level of brackets: a citation is `[[1]](url)`.
+    /(!?)\[((?:\\.|\[[^\]]*\]|[^\]\\])*)\]\(([^)\s]+)(?:\s+&quot;[^)]*&quot;)?\)/g,
+    (_m, bang: string, raw: string, url: string) => {
+      const label = raw.replace(/\\([[\]\\])/g, "$1");
       const text = bang ? `[image: ${label}]` : label;
       const href = safeUrl(url);
       return href
@@ -85,7 +87,8 @@ export function renderMarkdown(markdown: string): string {
       continue;
     }
 
-    if (!line.trim()) {
+    // An HTML comment on its own line (the finishing marker, ADR-064) is invisible, as on the blog.
+    if (!line.trim() || /^\s*<!--.*-->\s*$/.test(line)) {
       flush();
       continue;
     }

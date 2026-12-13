@@ -137,6 +137,23 @@ export interface StoredReview {
   rationale: string;
 }
 
+/** The claim check a run stored with its `fact_check` step (ADR-064). */
+export interface StoredVerification {
+  checkedAt: string;
+  checked: number;
+  sources: number;
+  claims: StoredClaimRecord[];
+  corrected: StoredClaimRecord[];
+}
+
+export interface StoredClaimRecord {
+  claim: string;
+  verdict: "supported" | "unsupported" | "contradicted";
+  source: number | null;
+  url: string | null;
+  excerpt: string | null;
+}
+
 export interface StepUsageRecord {
   calls: number;
   promptTokens: number;

@@ -30,8 +30,8 @@ export function sourceNoteLines(notes: readonly SourceNote[] | undefined): strin
   if (!notes || notes.length === 0) {
     return [];
   }
-  const blocks = notes.flatMap((note) => [
-    `<source url="${note.url.replaceAll('"', "%22")}"${note.title ? ` title="${note.title.replaceAll('"', "'")}"` : ""}>`,
+  const blocks = notes.flatMap((note, index) => [
+    `<source id="${index + 1}" url="${note.url.replaceAll('"', "%22")}"${note.title ? ` title="${note.title.replaceAll('"', "'")}"` : ""}>`,
     note.text.replaceAll("</source", "<\\/source"),
     "</source>"
   ]);
@@ -43,21 +43,19 @@ export function sourceNoteLines(notes: readonly SourceNote[] | undefined): strin
   ];
 }
 
-/** What the writer must do with the references. */
-export function referenceRequirementLines(
-  notes: readonly SourceNote[] | undefined,
-  language?: string
-): string[] {
+/** What the writer must do with the references: cite them by number (ADR-064). */
+export function referenceRequirementLines(notes: readonly SourceNote[] | undefined): string[] {
   if (!notes || notes.length === 0) {
     return [];
   }
   return [
     "",
-    "References:",
-    "- Base factual claims on the reference material above; do not invent facts, figures or quotes.",
-    `- End the article with an H2 section titled "${referencesHeading(language)}" listing, as a Markdown list of links, the sources you actually used.`,
-    "- Link only to these URLs, exactly as written, and to no other address:",
-    ...notes.map((note) => `  - ${note.url}`)
+    "Sources and citations:",
+    "- Base factual claims on the reference material above; do not invent facts, figures, names or quotes.",
+    `- Right after each sentence that states a fact from a source, cite it with the source's number in square brackets, like [1] or [1][2] (the numbers go from 1 to ${notes.length}).`,
+    "- Do not write a references or sources section: the numbered list of sources is added below the article automatically.",
+    "- If you link to a source, use only these URLs, exactly as written, and no other address:",
+    ...notes.map((note, index) => `  - [${index + 1}] ${note.url}`)
   ];
 }
 

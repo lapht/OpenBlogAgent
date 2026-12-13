@@ -151,6 +151,7 @@ describe("HTTP API", () => {
       "duplicate_check",
       "quality",
       "classification",
+      "finish",
       "publisher"
     ]);
     expect(existsSync(path.join(dir, "out", "a-title.md"))).toBe(true);
@@ -163,6 +164,7 @@ describe("HTTP API", () => {
       null,
       null,
       "fake",
+      null,
       null
     ]);
     expect(run.models).toEqual({

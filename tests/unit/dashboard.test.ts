@@ -468,6 +468,24 @@ describe("dashboard state", () => {
 });
 
 describe("dashboard Markdown preview", () => {
+  it("renders citation links and the finishing of an article (ADR-064)", () => {
+    const html = renderMarkdown(
+      [
+        "Latency fell [[1]](https://a.example/x)[[2]](https://b.example/y).",
+        "",
+        "<!-- openblog:finish -->",
+        "",
+        "1. [Edge caches \\[study\\]](https://a.example/x)"
+      ].join("\n")
+    );
+    expect(html).toContain(
+      '<a href="https://a.example/x" rel="noopener noreferrer" target="_blank">[1]</a>'
+    );
+    expect(html).toContain('target="_blank">[2]</a>');
+    expect(html).toContain(">Edge caches [study]</a>");
+    expect(html).not.toContain("openblog:finish");
+  });
+
   it("renders the constructs articles use", () => {
     const html = renderMarkdown(
       [

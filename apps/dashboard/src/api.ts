@@ -207,6 +207,24 @@ export interface RunArticle {
     gatePassed: boolean | null;
   } | null;
   quality: { passed: boolean; violations: Violation[] } | null;
+  /** The claim check (ADR-064); null without sources or with the check off. */
+  verification?: Verification | null;
+}
+
+export interface CheckedClaim {
+  claim: string;
+  verdict: "supported" | "unsupported" | "contradicted";
+  source: number | null;
+  url: string | null;
+  excerpt: string | null;
+}
+
+export interface Verification {
+  checkedAt: string;
+  checked: number;
+  sources: number;
+  claims: CheckedClaim[];
+  corrected: CheckedClaim[];
 }
 
 export interface QueueState {

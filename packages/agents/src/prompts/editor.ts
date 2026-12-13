@@ -19,7 +19,7 @@ export function buildEditorPrompt(input: EditorAgentInput, template?: string): s
     ...(input.brief?.sources?.length
       ? [
           "",
-          `The article ends with a references section linking to its sources. Keep that section and every link exactly as they are.`
+          "The article cites its sources with numbers in square brackets such as [1] or [1][2]. Keep every citation right after the sentence it backs, and every link, exactly as they are; do not add, remove or renumber citations."
         ]
       : []),
     "",

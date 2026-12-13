@@ -14,6 +14,7 @@ import type {
   FinalWorkflowStatus,
   StepUsageRecord,
   StoredReview,
+  StoredVerification,
   WorkflowStepRecord
 } from "../repositories/models";
 
@@ -506,6 +507,9 @@ export class MemoryService {
     const quality = this.stepRepository.latestOutputs([workflowId], "quality").get(workflowId) as
       { qualityPassed?: boolean; qualityViolations?: Array<Record<string, unknown>> } | undefined;
     const brief = workflow.metadata?.brief;
+    const factCheck = this.stepRepository
+      .latestOutputs([workflowId], "fact_check")
+      .get(workflowId) as { verification?: StoredVerification } | undefined;
     return {
       workflowId: workflow.id,
       status: workflow.status,
@@ -532,7 +536,8 @@ export class MemoryService {
                 message: String(violation.message)
               }))
             }
-          : null
+          : null,
+      verification: factCheck?.verification ?? null
     };
   }
 

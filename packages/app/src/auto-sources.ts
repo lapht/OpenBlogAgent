@@ -57,6 +57,11 @@ export interface AutoSources {
     query: string,
     taken?: (url: string) => boolean
   ): Promise<WikipediaPage | undefined>;
+  /**
+   * Up to `count` Wikipedia pages to ground an article on `query` (ADR-064), leaving out the
+   * addresses in `exclude`. Empty when the search fails.
+   */
+  groundingPages(query: string, count: number, exclude?: readonly string[]): Promise<string[]>;
   /** Which subject each text is about, null when none: keywords first, then embeddings. */
   classify(profile: EditorialProfile, texts: string[]): Promise<Array<string | null>>;
 }
@@ -406,6 +411,19 @@ export function createAutoSources(options: AutoSourcesOptions): AutoSources {
       return result;
     },
 
+    async groundingPages(query, count, exclude = []) {
+      const skip = new Set(exclude.map((url) => url.replace(/\/+$/, "").toLowerCase()));
+      try {
+        const pages = await search(query, Math.max(count + 2, 5));
+        return pages
+          .map((page) => page.url)
+          .filter((url) => !skip.has(url.replace(/\/+$/, "").toLowerCase()))
+          .slice(0, count);
+      } catch (error) {
+        logger.warn("Wikipedia search for sources failed", { error: describe(error) });
+        return [];
+      }
+    },
     async groundingPage(query, taken) {
       try {
         const pages = await search(query, 5);

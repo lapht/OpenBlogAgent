@@ -100,6 +100,7 @@ describe("per-step model routing (offline)", () => {
       "duplicate_check:null",
       "quality:null",
       "classification:fake",
+      "finish:null",
       "publisher:null"
     ]);
   });
@@ -154,6 +155,7 @@ describe("per-step model routing (offline)", () => {
       ["duplicate_check", null],
       ["quality", null],
       ["classification", "m/classification"],
+      ["finish", null],
       ["publisher", null]
     ]);
   });

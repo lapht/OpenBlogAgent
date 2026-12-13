@@ -433,6 +433,12 @@ export async function registerRunRoutes(
                     }
                   }
                 }
+              },
+              verification: {
+                type: ["object", "null"],
+                description:
+                  "The claim check of a grounded run (ADR-064): when, how many claims and sources, each final claim with its verdict, source and excerpt, and the claims corrected or removed. Null without sources or with the check off.",
+                additionalProperties: true
               }
             }
           },

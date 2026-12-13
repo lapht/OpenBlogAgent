@@ -108,6 +108,7 @@ describe("workflow end to end (offline)", () => {
       "duplicate_check:succeeded",
       "quality:succeeded",
       "classification:succeeded",
+      "finish:succeeded",
       "publisher:succeeded"
     ]);
     expect(llm.prompts).toHaveLength(5);

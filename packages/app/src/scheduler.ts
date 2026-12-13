@@ -11,7 +11,7 @@ import type {
   SchedulerRunRecord,
   SchedulerStore
 } from "@openblog/storage";
-import { articleBriefSchema, formatBriefIssues } from "@openblog/types";
+import { articleBriefSchema, formatBriefIssues, MAX_BRIEF_SOURCES } from "@openblog/types";
 
 import { AUTOPILOT_ACTOR, createAutopilot, type AutopilotEvent } from "./autopilot";
 import {
@@ -28,6 +28,8 @@ const LOCK_NAME = "schedule-run-once";
 const DAY_MS = 86_400_000;
 /** Candidates the autopilot tries in one call when the earlier ones are discarded or duplicates. */
 const AUTOPILOT_CANDIDATES_PER_CALL = 3;
+/** Pages found automatically to ground a candidate's article, besides its own (ADR-064). */
+export const AUTO_SOURCES_PER_ARTICLE = 3;
 
 export type LimitReason =
   | "outside_window"
@@ -170,6 +172,11 @@ export interface SchedulerServiceOptions {
   profile?: ProfileService;
   /** How the autopilot picks the next topic (ADR-062); without it, the best `new` one by score. */
   selector?: TopicSelector;
+  /**
+   * More pages to ground a candidate's article in, besides the page it was found on (ADR-064):
+   * returns up to `count` addresses not in `have`. Absent: only the candidate's page.
+   */
+  findSources?(topic: string, have: string[], count: number): Promise<string[]>;
   workflow: ArticleGenerationWorkflow;
   memory?: MemoryPort;
   logger: ILogger;
@@ -535,14 +542,20 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
         const candidate = await nextCandidate(events);
         if (!candidate) break;
 
+        // The page the candidate was found on grounds the article unless the brief names others;
+        // with automatic sources a few more pages on the topic join it (ADR-064).
+        const named = candidate.brief?.sources as string[] | undefined;
+        const found =
+          !named && options.findSources
+            ? await options.findSources(candidate.title, [candidate.url], AUTO_SOURCES_PER_ARTICLE)
+            : [];
         const brief = articleBriefSchema.safeParse({
           // The profile's audience and tone when the settings name none (ADR-060).
           ...(profile && !config.OPENBLOG_AUDIENCE ? { audience: profile.profile.audience } : {}),
           ...(profile && !config.OPENBLOG_TONE ? { tone: profile.profile.tone } : {}),
           ...candidate.brief,
           topic: candidate.title,
-          // The page the candidate was found on grounds the article unless the brief names others.
-          sources: (candidate.brief?.sources as string[] | undefined) ?? [candidate.url]
+          sources: named ?? [candidate.url, ...found].slice(0, MAX_BRIEF_SOURCES)
         });
         if (!brief.success) {
           const detail = `The stored brief of candidate ${candidate.id} is invalid: ${formatBriefIssues(brief.error)}`;
