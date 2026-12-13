@@ -426,6 +426,7 @@ label {
   gap: 6px;
 }
 
+input:not([type]),
 input[type="text"],
 input[type="password"],
 textarea,
@@ -878,6 +879,20 @@ details > summary {
   display: grid;
   gap: 4px;
   margin-top: 8px;
+}
+
+/* `display: grid` above would otherwise show the fields of a target that is not chosen. */
+.provider-fields[hidden] {
+  display: none;
+}
+
+details.images {
+  margin-top: 16px;
+}
+
+details.images summary {
+  cursor: pointer;
+  font-weight: 600;
 }
 
 .label {

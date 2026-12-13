@@ -18,8 +18,27 @@ export interface VerificationSummary {
   corrected: number;
 }
 
+/** Who made the cover image and under which license, as the reader is told (ADR-066). */
+export interface CoverCredit {
+  kind: "stock" | "generated";
+  title?: string | null;
+  pageUrl?: string | null;
+  creator?: string | null;
+  creatorUrl?: string | null;
+  /** The license as it is named, e.g. `CC BY 2.0`. */
+  license?: string | null;
+  licenseUrl?: string | null;
+  /** The site it was found on, e.g. `Openverse`, and its address. */
+  site?: string | null;
+  siteUrl?: string | null;
+  /** The model of a generated image. */
+  model?: string | null;
+}
+
 export interface FinishOptions {
   language: string;
+  /** The cover image's credit line, first after the article. */
+  cover?: CoverCredit;
   /** The run's sources, in the order of their citation numbers. */
   sources?: ReadonlyArray<{ url: string; title?: string }>;
   /** Present when the claims were checked. */
@@ -38,6 +57,9 @@ interface FinishTexts {
   corrected: string;
   aiNote: string;
   aiNoteVerified: string;
+  cover: string;
+  by: string;
+  coverGenerated: string;
 }
 
 const TEXTS: Record<string, FinishTexts> = {
@@ -52,7 +74,10 @@ const TEXTS: Record<string, FinishTexts> = {
     corrected: "Claims corrected or removed",
     aiNote: "This article was written with the help of artificial intelligence.",
     aiNoteVerified:
-      "This article was written with the help of artificial intelligence and checked automatically against its sources. Errors are still possible: the sources are linked so you can check them."
+      "This article was written with the help of artificial intelligence and checked automatically against its sources. Errors are still possible: the sources are linked so you can check them.",
+    cover: "Cover image",
+    by: "by",
+    coverGenerated: "Cover image generated with artificial intelligence"
   },
   it: {
     sources: "Fonti",
@@ -65,7 +90,10 @@ const TEXTS: Record<string, FinishTexts> = {
     corrected: "Affermazioni corrette o tolte",
     aiNote: "Questo articolo è stato scritto con l'aiuto dell'intelligenza artificiale.",
     aiNoteVerified:
-      "Questo articolo è stato scritto con l'aiuto dell'intelligenza artificiale e verificato automaticamente sulle sue fonti. Restano possibili errori: le fonti sono linkate perché tu possa controllarle."
+      "Questo articolo è stato scritto con l'aiuto dell'intelligenza artificiale e verificato automaticamente sulle sue fonti. Restano possibili errori: le fonti sono linkate perché tu possa controllarle.",
+    cover: "Immagine di copertina",
+    by: "di",
+    coverGenerated: "Immagine di copertina generata con l'intelligenza artificiale"
   },
   es: {
     sources: "Fuentes",
@@ -78,7 +106,10 @@ const TEXTS: Record<string, FinishTexts> = {
     corrected: "Afirmaciones corregidas o eliminadas",
     aiNote: "Este artículo se escribió con ayuda de inteligencia artificial.",
     aiNoteVerified:
-      "Este artículo se escribió con ayuda de inteligencia artificial y se verificó automáticamente con sus fuentes. Aun así puede haber errores: las fuentes están enlazadas para que puedas comprobarlas."
+      "Este artículo se escribió con ayuda de inteligencia artificial y se verificó automáticamente con sus fuentes. Aun así puede haber errores: las fuentes están enlazadas para que puedas comprobarlas.",
+    cover: "Imagen de portada",
+    by: "de",
+    coverGenerated: "Imagen de portada generada con inteligencia artificial"
   },
   fr: {
     sources: "Sources",
@@ -91,7 +122,10 @@ const TEXTS: Record<string, FinishTexts> = {
     corrected: "Affirmations corrigées ou retirées",
     aiNote: "Cet article a été rédigé avec l'aide de l'intelligence artificielle.",
     aiNoteVerified:
-      "Cet article a été rédigé avec l'aide de l'intelligence artificielle et vérifié automatiquement à partir de ses sources. Des erreurs restent possibles : les sources sont liées pour que vous puissiez les consulter."
+      "Cet article a été rédigé avec l'aide de l'intelligence artificielle et vérifié automatiquement à partir de ses sources. Des erreurs restent possibles : les sources sont liées pour que vous puissiez les consulter.",
+    cover: "Image de couverture",
+    by: "par",
+    coverGenerated: "Image de couverture générée par l'intelligence artificielle"
   },
   de: {
     sources: "Quellen",
@@ -104,7 +138,10 @@ const TEXTS: Record<string, FinishTexts> = {
     corrected: "Korrigierte oder entfernte Aussagen",
     aiNote: "Dieser Artikel wurde mit Hilfe künstlicher Intelligenz geschrieben.",
     aiNoteVerified:
-      "Dieser Artikel wurde mit Hilfe künstlicher Intelligenz geschrieben und automatisch mit seinen Quellen abgeglichen. Fehler sind dennoch möglich: Die Quellen sind verlinkt, damit Sie sie prüfen können."
+      "Dieser Artikel wurde mit Hilfe künstlicher Intelligenz geschrieben und automatisch mit seinen Quellen abgeglichen. Fehler sind dennoch möglich: Die Quellen sind verlinkt, damit Sie sie prüfen können.",
+    cover: "Titelbild",
+    by: "von",
+    coverGenerated: "Titelbild mit künstlicher Intelligenz erzeugt"
   },
   pt: {
     sources: "Fontes",
@@ -117,7 +154,10 @@ const TEXTS: Record<string, FinishTexts> = {
     corrected: "Afirmações corrigidas ou removidas",
     aiNote: "Este artigo foi escrito com a ajuda de inteligência artificial.",
     aiNoteVerified:
-      "Este artigo foi escrito com a ajuda de inteligência artificial e verificado automaticamente nas suas fontes. Ainda podem existir erros: as fontes estão linkadas para que você possa conferi-las."
+      "Este artigo foi escrito com a ajuda de inteligência artificial e verificado automaticamente nas suas fontes. Ainda podem existir erros: as fontes estão linkadas para que você possa conferi-las.",
+    cover: "Imagem de capa",
+    by: "de",
+    coverGenerated: "Imagem de capa gerada com inteligência artificial"
   }
 };
 
@@ -198,6 +238,39 @@ function longDate(iso: string, language: string): string {
   }
 }
 
+/** Text of the credit line: link brackets and the underscores of the italics escaped. */
+const creditText = (text: string) => escapeLinkText(text).replace(/_/g, "\\_");
+const link = (text: string, url?: string | null) =>
+  url ? `[${creditText(text)}](${url.replace(/[()\s]/g, encodeURIComponent)})` : creditText(text);
+
+/**
+ * The credit line of the cover image, in the article's language: title, author, license and
+ * site, each linked when its address is known; for a generated image, that it was generated.
+ */
+export function coverCredit(
+  credit: CoverCredit,
+  language: string,
+  options: { italic?: boolean } = {}
+): string {
+  const texts = textsFor(language);
+  const wrap = (line: string) => (options.italic === false ? `${line}.` : `_${line}._`);
+  if (credit.kind === "generated") {
+    return wrap(`${texts.coverGenerated}${credit.model ? ` (${creditText(credit.model)})` : ""}`);
+  }
+  const parts: string[] = [];
+  const title = credit.title?.trim();
+  let lead = title
+    ? `${texts.cover}: ${link(title, credit.pageUrl)}`
+    : link(texts.cover, credit.pageUrl);
+  if (credit.creator?.trim())
+    lead += ` ${texts.by} ${link(credit.creator.trim(), credit.creatorUrl)}`;
+  parts.push(lead);
+  if (credit.license) parts.push(link(credit.license, credit.licenseUrl));
+  let line = parts.join(", ");
+  if (credit.site) line += ` via ${link(credit.site, credit.siteUrl)}`;
+  return wrap(line);
+}
+
 /**
  * The article as the reader gets it (ADR-064): citation markers linked to their sources, then a
  * numbered Sources section, the "How this article was verified" box and the AI transparency note,
@@ -216,6 +289,7 @@ export function finishArticle(article: string, options: FinishOptions): string {
   }
 
   const blocks: string[] = [];
+  if (options.cover) blocks.push(coverCredit(options.cover, options.language));
   if (sources.length > 0) {
     blocks.push(
       [

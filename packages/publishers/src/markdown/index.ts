@@ -1,4 +1,4 @@
-import { access, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { stringify } from "yaml";
@@ -13,6 +13,7 @@ import type {
   PublisherValidationIssue,
   PublisherValidationResult
 } from "../types";
+import { imageExtension } from "../site-posts";
 
 export interface MarkdownPublisherConfig {
   outputDir: string;
@@ -134,7 +135,11 @@ export class MarkdownPublisher implements IPublisher {
       });
     }
 
-    const contents = this.buildFrontMatter({ ...article, slug });
+    // The cover goes next to the article as `<slug>.<ext>`; one that may not be copied is linked.
+    const coverName = article.cover?.file
+      ? `${slug}.${imageExtension(article.cover.contentType)}`
+      : undefined;
+    const contents = this.buildFrontMatter({ ...article, slug }, coverName ?? article.cover?.url);
 
     try {
       await mkdir(outputDir, { recursive: true });
@@ -147,6 +152,7 @@ export class MarkdownPublisher implements IPublisher {
         encoding: "utf8",
         flag: this.config.overwrite || replacesDraft ? "w" : "wx"
       });
+      if (coverName) await copyFile(article.cover!.file!, path.join(outputDir, coverName));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "EEXIST") {
         return this.failure("already_exists", `File already exists: ${outputPath}`, {
@@ -170,7 +176,8 @@ export class MarkdownPublisher implements IPublisher {
       outputPath,
       metadata: {
         slug,
-        format: "markdown"
+        format: "markdown",
+        ...(coverName ? { cover: { file: path.join(outputDir, coverName) } } : {})
       }
     };
   }
@@ -186,7 +193,7 @@ export class MarkdownPublisher implements IPublisher {
     };
   }
 
-  private buildFrontMatter(article: PublishArticle): string {
+  private buildFrontMatter(article: PublishArticle, image?: string): string {
     const frontMatter = stringify({
       title: article.title,
       slug: article.slug,
@@ -197,7 +204,14 @@ export class MarkdownPublisher implements IPublisher {
       updatedAt: article.updatedAt,
       author: article.author,
       language: article.language,
-      ...(article.status ? { status: article.status } : {})
+      ...(article.status ? { status: article.status } : {}),
+      ...(image && article.cover
+        ? {
+            image,
+            image_alt: article.cover.alt,
+            ...(article.cover.caption ? { image_credit: article.cover.caption } : {})
+          }
+        : {})
     });
 
     return `---\n${frontMatter}---\n\n${article.content}\n`;

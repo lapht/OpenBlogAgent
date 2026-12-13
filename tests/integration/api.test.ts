@@ -63,7 +63,9 @@ describe("HTTP API", () => {
       OPENBLOG_QUALITY_MIN_H2: "0",
       OPENBLOG_QUALITY_MIN_OUTLINE_COVERAGE: "0",
       OPENBLOG_QUALITY_MIN_EDIT_RATIO: "0.0001",
-      OPENBLOG_QUALITY_MAX_ATTEMPTS: "0"
+      OPENBLOG_QUALITY_MAX_ATTEMPTS: "0",
+      // The provider's script is positional: no cover agent call in between (ADR-066).
+      OPENBLOG_IMAGE_STRATEGY: "off"
     });
 
   async function server(

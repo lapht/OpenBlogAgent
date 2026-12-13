@@ -12,3 +12,15 @@ export function plainText(html: string | null | undefined, maxLength = 400): str
   if (!text) return null;
   return text.length > maxLength ? `${text.slice(0, maxLength - 1).trimEnd()}…` : text;
 }
+
+/** File extension for an image media type. */
+export function imageExtension(contentType: string): string {
+  return { "image/png": "png", "image/webp": "webp" }[contentType] ?? "jpg";
+}
+
+/** A caption in Markdown as inline HTML (no surrounding paragraph), sanitized like the body. */
+export function captionHtml(markdown: string, toHtml: (markdown: string) => string): string {
+  return toHtml(markdown)
+    .trim()
+    .replace(/^<p>([\s\S]*)<\/p>$/, "$1");
+}

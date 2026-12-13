@@ -172,9 +172,17 @@ describe("setup wizard in a browser", () => {
     await noHorizontalScroll();
     await page.click("button:has-text('Save and continue')");
 
-    // 3. Where to publish: files, tested.
+    // 3. Where to publish: files, tested; cover images are optional and explained (ADR-066).
     await page.waitForSelector("text=Step 3 of 5");
     await page.check("input[value=markdown]");
+    // Only the chosen target's fields are shown.
+    expect(await page.isVisible("input[name=wpUrl]")).toBe(false);
+    expect(await page.isVisible("input[name=ghostKey]")).toBe(false);
+    await page.click("summary:has-text('Cover images')");
+    await page.waitForSelector("text=https://www.pexels.com/api/");
+    await page.waitForSelector("text=https://dash.cloudflare.com/sign-up");
+    expect(await page.inputValue("select[name=imageStrategy]")).toBe("stock-then-ai");
+    await noHorizontalScroll();
     await page.click("button:has-text('Test the connection')");
     await page.waitForSelector(".test-result.ok");
     await page.click("button:has-text('Save and continue')");

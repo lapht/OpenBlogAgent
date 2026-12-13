@@ -1,5 +1,18 @@
 import type { Identifier } from "@openblog/types";
 
+/** The cover image of an article, set as the post's featured image (ADR-066). */
+export interface PublishCover {
+  /** Local file to upload; absent for an image shown from its source's address. */
+  file?: string;
+  /** Address of an image that must not be copied (Unsplash): shown as is where the target allows. */
+  url?: string;
+  /** `image/jpeg`, `image/png` or `image/webp`. */
+  contentType: string;
+  alt: string;
+  /** Credit line in Markdown (author, license, site), shown as the caption. */
+  caption?: string;
+}
+
 export interface PublishArticle {
   title: string;
   slug: string;
@@ -23,6 +36,8 @@ export interface PublishArticle {
   revisesDraft?: boolean;
   target?: string;
   publisherId?: string;
+  /** The cover image; a target that cannot set it publishes the article without it. */
+  cover?: PublishCover;
   metadata?: Record<string, unknown>;
 }
 

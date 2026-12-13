@@ -15,6 +15,7 @@ import type {
   FinalWorkflowStatus,
   StepUsageRecord,
   StoredReview,
+  StoredCover,
   StoredVerification,
   WorkflowStepRecord
 } from "../repositories/models";
@@ -512,6 +513,11 @@ export class MemoryService {
     const factCheck = this.stepRepository
       .latestOutputs([workflowId], "fact_check")
       .get(workflowId) as { verification?: StoredVerification } | undefined;
+    const coverStep = this.stepRepository
+      .latestOutputs([workflowId], "cover_image")
+      .get(workflowId) as
+      { cover?: (Record<string, unknown> & { file?: unknown }) | null } | undefined;
+    const { file, ...cover } = coverStep?.cover ?? {};
     return {
       workflowId: workflow.id,
       status: workflow.status,
@@ -539,7 +545,11 @@ export class MemoryService {
               }))
             }
           : null,
-      verification: factCheck?.verification ?? null
+      verification: factCheck?.verification ?? null,
+      // The cover's metadata, not the path of the file kept on the server.
+      cover: coverStep?.cover
+        ? ({ ...cover, stored: typeof file === "string" } as unknown as StoredCover)
+        : null
     };
   }
 

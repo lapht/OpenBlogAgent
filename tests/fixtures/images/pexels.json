@@ -1,0 +1,24 @@
+{
+  "total_results": 1,
+  "page": 1,
+  "per_page": 15,
+  "photos": [
+    {
+      "id": 312418,
+      "width": 5184,
+      "height": 3456,
+      "url": "https://www.pexels.com/photo/cup-of-coffee-on-table-312418/",
+      "photographer": "Pixabay",
+      "photographer_url": "https://www.pexels.com/@pixabay",
+      "photographer_id": 2659,
+      "avg_color": "#8A6E54",
+      "src": {
+        "original": "https://images.pexels.com/photos/312418/pexels-photo-312418.jpeg",
+        "large2x": "https://images.pexels.com/photos/312418/pexels-photo-312418.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "large": "https://images.pexels.com/photos/312418/pexels-photo-312418.jpeg?auto=compress&cs=tinysrgb&h=650&w=940"
+      },
+      "liked": false,
+      "alt": "White ceramic coffee cup on a wooden table"
+    }
+  ]
+}

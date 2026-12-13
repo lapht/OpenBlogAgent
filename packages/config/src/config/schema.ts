@@ -356,6 +356,34 @@ export const envSchema = z.object({
   OPENBLOG_AI_NOTE_TEXT: optionalString().pipe(z.string().max(500).optional()),
 
   /**
+   * How each article gets a cover image (ADR-066): `stock` photos, `ai` generation, `stock-then-ai`
+   * (generate only when no photo fits; needs an image model) or `off`.
+   */
+  OPENBLOG_IMAGE_STRATEGY: z.enum(["off", "stock", "ai", "stock-then-ai"]).default("stock-then-ai"),
+  /** Licenses a stock photo may have: `commercial-modification` (default), `commercial` or `any`. */
+  OPENBLOG_IMAGE_LICENSES: z
+    .enum(["commercial-modification", "commercial", "any"])
+    .default("commercial-modification"),
+  /** A stock photo less relevant to the article than this (0 to 1) is not used. */
+  OPENBLOG_IMAGE_MIN_RELEVANCE: z.coerce.number().min(0).max(1).default(0.3),
+  /** Pexels API key (free): Pexels photos are searched before Openverse. */
+  OPENBLOG_PEXELS_API_KEY: optionalString(), // secret
+  /** Unsplash access key (free): Unsplash photos are searched before Openverse (not for WordPress). */
+  OPENBLOG_UNSPLASH_ACCESS_KEY: optionalString(), // secret
+  /** Cloudflare account id for Workers AI image generation (FLUX.1 schnell). */
+  OPENBLOG_CLOUDFLARE_ACCOUNT_ID: optionalString(),
+  /** Cloudflare API token with the Workers AI permission. */
+  OPENBLOG_CLOUDFLARE_API_TOKEN: optionalString(), // secret
+  /** Base URL of an OpenAI-compatible images API (`/images/generations`), used when Cloudflare is not set. */
+  OPENBLOG_IMAGE_API_BASE_URL: optionalString().pipe(z.string().url().optional()),
+  /** Key of that images API. */
+  OPENBLOG_IMAGE_API_KEY: optionalString(), // secret
+  /** Image model of that API. */
+  OPENBLOG_IMAGE_API_MODEL: optionalString(),
+  /** USD one image of that API costs, counted in the run's cost (the API does not report it). */
+  OPENBLOG_IMAGE_API_COST: z.coerce.number().min(0).default(0),
+
+  /**
    * Related live articles the writer may link to (0: off). Only articles with a public address on
    * the same target are offered. Unset: 3 with the autopilot on, otherwise off (ADR-065).
    */
@@ -444,5 +472,9 @@ export const SECRET_ENV_KEYS = [
   "OPENBLOG_SECRETS_KEY",
   "OPENBLOG_GHOST_ADMIN_API_KEY",
   "OPENBLOG_NOTIFY_WEBHOOK_URL",
-  "OPENBLOG_WORDPRESS_APPLICATION_PASSWORD"
+  "OPENBLOG_WORDPRESS_APPLICATION_PASSWORD",
+  "OPENBLOG_PEXELS_API_KEY",
+  "OPENBLOG_UNSPLASH_ACCESS_KEY",
+  "OPENBLOG_CLOUDFLARE_API_TOKEN",
+  "OPENBLOG_IMAGE_API_KEY"
 ] as const satisfies readonly (keyof EnvSchema)[];

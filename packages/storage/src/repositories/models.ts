@@ -161,3 +161,28 @@ export interface StepUsageRecord {
   totalTokens: number;
   costUsd: number;
 }
+
+/** A run's cover image as reported (ADR-066): the stored step output without the file's path. */
+export interface StoredCover {
+  kind: "stock" | "generated";
+  source: string;
+  url: string | null;
+  contentType: string | null;
+  alt: string;
+  title: string | null;
+  pageUrl: string | null;
+  creator: string | null;
+  creatorUrl: string | null;
+  license: string | null;
+  licenseLabel: string | null;
+  licenseUrl: string | null;
+  site: string | null;
+  siteUrl: string | null;
+  model: string | null;
+  query: string | null;
+  prompt: string | null;
+  relevance: number | null;
+  costUsd: number;
+  /** Whether a file is kept on the server for publishing. */
+  stored: boolean;
+}

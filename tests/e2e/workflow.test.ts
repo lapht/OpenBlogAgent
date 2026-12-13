@@ -108,10 +108,12 @@ describe("workflow end to end (offline)", () => {
       "duplicate_check:succeeded",
       "quality:succeeded",
       "classification:succeeded",
+      "cover_image:succeeded",
       "finish:succeeded",
       "publisher:succeeded"
     ]);
-    expect(llm.prompts).toHaveLength(5);
+    // Five agents and the cover agent (no photo is reachable offline, so no alt text call).
+    expect(llm.prompts).toHaveLength(6);
   });
 
   it("re-prompts when the planner returns malformed JSON, then succeeds", async () => {
@@ -163,7 +165,11 @@ describe("workflow end to end (offline)", () => {
       );
     });
     vi.stubGlobal("fetch", fetchMock);
-    const app = await start(new OpenRouterProvider({ apiKey: "k", baseDelayMs: 1, maxRetries: 2 }));
+    // Every fetch is the provider's here: no cover image, whose search would call fetch too.
+    const app = await start(
+      new OpenRouterProvider({ apiKey: "k", baseDelayMs: 1, maxRetries: 2 }),
+      { OPENBLOG_IMAGE_STRATEGY: "off" }
+    );
 
     const result = await app.workflow.run({ topic: "Caching" });
 

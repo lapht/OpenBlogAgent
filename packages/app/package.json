@@ -8,6 +8,7 @@
     "@openblog/agents": "*",
     "@openblog/config": "*",
     "@openblog/graph": "*",
+    "@openblog/images": "*",
     "@openblog/logger": "*",
     "@openblog/notify": "*",
     "@openblog/providers": "*",

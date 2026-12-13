@@ -18,6 +18,9 @@ export interface FakeGhostPost {
   tags: Array<{ name: string }>;
   custom_excerpt?: string | null;
   published_at?: string | null;
+  feature_image?: string | null;
+  feature_image_alt?: string | null;
+  feature_image_caption?: string | null;
 }
 
 export interface FakeGhostOptions {
@@ -46,6 +49,8 @@ export function verifyGhostToken(authorization: string | undefined) {
  */
 export function stubGhost(options: FakeGhostOptions = {}) {
   const posts: FakeGhostPost[] = [];
+  /** Files sent to the images API (ADR-066). */
+  const uploads: Array<{ name: string; type: string; size: number; purpose: string }> = [];
   const requests: Array<{
     method: string;
     url: string;
@@ -71,7 +76,8 @@ export function stubGhost(options: FakeGhostOptions = {}) {
       throw new Error(`Unexpected network call to ${url}`);
     }
     const headers = (init?.headers ?? {}) as Record<string, string>;
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const form = init?.body instanceof FormData ? init.body : undefined;
+    const body = init?.body && !form ? JSON.parse(String(init.body)) : undefined;
     requests.push({ method, url, headers, body });
 
     if (!verifyGhostToken(headers.Authorization).valid) {
@@ -85,6 +91,20 @@ export function stubGhost(options: FakeGhostOptions = {}) {
       return post
         ? json({ posts: [asPost(post)] })
         : json({ errors: [{ message: "Post not found." }] }, 404);
+    }
+
+    if (method === "POST" && parsed.pathname.endsWith("/images/upload/") && form) {
+      const file = form.get("file") as File;
+      uploads.push({
+        name: file.name,
+        type: file.type,
+        size: file.size,
+        purpose: String(form.get("purpose"))
+      });
+      return json(
+        { images: [{ url: `${GHOST_SITE}/content/images/${file.name}`, ref: file.name }] },
+        201
+      );
     }
 
     if (method === "GET" && parsed.pathname.endsWith("/posts/")) {
@@ -121,7 +141,10 @@ export function stubGhost(options: FakeGhostOptions = {}) {
         title: String(sent?.title),
         updated_at: new Date(2026, 0, nextId).toISOString(),
         html: String(sent?.html),
-        tags: (sent?.tags ?? []) as Array<{ name: string }>
+        tags: (sent?.tags ?? []) as Array<{ name: string }>,
+        feature_image: (sent?.feature_image as string | undefined) ?? null,
+        feature_image_alt: (sent?.feature_image_alt as string | undefined) ?? null,
+        feature_image_caption: (sent?.feature_image_caption as string | undefined) ?? null
       };
       posts.push(post);
       return json({ posts: [asPost(post)] }, 201);
@@ -150,5 +173,5 @@ export function stubGhost(options: FakeGhostOptions = {}) {
 
   const fetchMock = vi.fn(handler);
   vi.stubGlobal("fetch", fetchMock);
-  return { posts, requests, fetchMock };
+  return { posts, uploads, requests, fetchMock };
 }

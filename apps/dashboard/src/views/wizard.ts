@@ -557,7 +557,58 @@ function publishStep(view: StepView): HTMLElement {
   target.addEventListener("change", show);
   show();
 
+  // Cover images (ADR-066): on by default with Openverse; keys and an image model are optional.
+  const strategy = select(
+    "imageStrategy",
+    [
+      ["stock-then-ai", text.imagesStockThenAi],
+      ["stock", text.imagesStock],
+      ["ai", text.imagesAi],
+      ["off", text.imagesOff]
+    ],
+    current(view, "OPENBLOG_IMAGE_STRATEGY") || "stock-then-ai"
+  );
+  const pexelsKey = h("input", { name: "pexelsKey", type: "password", autocomplete: "off" });
+  const unsplashKey = h("input", { name: "unsplashKey", type: "password", autocomplete: "off" });
+  const cloudflareAccount = h("input", {
+    name: "cloudflareAccount",
+    value: current(view, "OPENBLOG_CLOUDFLARE_ACCOUNT_ID")
+  });
+  const cloudflareToken = h("input", {
+    name: "cloudflareToken",
+    type: "password",
+    autocomplete: "off"
+  });
+  const images = h(
+    "details",
+    { class: "images" },
+    h("summary", {}, text.imagesTitle),
+    h("p", { class: "muted" }, text.imagesIntro),
+    field(text.imagesStrategy, strategy),
+    guide(text.imagesKeysGuide),
+    field(text.pexelsKey, pexelsKey, kept("OPENBLOG_PEXELS_API_KEY")),
+    field(text.unsplashKey, unsplashKey, kept("OPENBLOG_UNSPLASH_ACCESS_KEY")),
+    guide(text.cloudflareGuide),
+    field(text.cloudflareAccount, cloudflareAccount),
+    field(text.cloudflareToken, cloudflareToken, kept("OPENBLOG_CLOUDFLARE_API_TOKEN"))
+  );
+  const applyImages = () =>
+    save(
+      view,
+      {
+        // The default stays unset, so a later change of default reaches this blog too.
+        OPENBLOG_IMAGE_STRATEGY: strategy.value === "stock-then-ai" ? null : strategy.value,
+        OPENBLOG_CLOUDFLARE_ACCOUNT_ID: cloudflareAccount.value.trim() || null
+      },
+      {
+        OPENBLOG_PEXELS_API_KEY: pexelsKey.value,
+        OPENBLOG_UNSPLASH_ACCESS_KEY: unsplashKey.value,
+        OPENBLOG_CLOUDFLARE_API_TOKEN: cloudflareToken.value
+      }
+    );
+
   const apply = async () => {
+    await applyImages();
     const value = radioValue(target, "target");
     if (value === "wordpress") {
       await save(
@@ -591,7 +642,8 @@ function publishStep(view: StepView): HTMLElement {
     [
       target,
       ...sections,
-      tester(text.test, async () => view.context.api.testPublisher(await apply()))
+      tester(text.test, async () => view.context.api.testPublisher(await apply())),
+      images
     ],
     async () => {
       await apply();

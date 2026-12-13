@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { z } from "zod";
 
 import type { ILogger } from "@openblog/logger";
@@ -12,7 +14,7 @@ import type {
   SitePost
 } from "../types";
 import { MAX_SITE_POSTS } from "../types";
-import { plainText, SITE_POSTS_PAGE_SIZE } from "../site-posts";
+import { captionHtml, imageExtension, plainText, SITE_POSTS_PAGE_SIZE } from "../site-posts";
 import { markdownToSafeHtml } from "../wordpress/markdown";
 import {
   GHOST_ACCEPT_VERSION,
@@ -31,8 +33,14 @@ const postSchema = z.object({
   url: z.string().url(),
   status: z.string(),
   slug: z.string(),
-  updated_at: z.string().optional()
+  updated_at: z.string().optional(),
+  feature_image: z.string().nullable().optional()
 });
+
+const imageUploadSchema = z.object({ images: z.array(z.object({ url: z.string().url() })).min(1) });
+
+/** Ghost limits the alt text of the feature image to 191 characters. */
+const MAX_FEATURE_ALT_LENGTH = 191;
 
 const postsResponseSchema = z.object({ posts: z.array(postSchema).min(1) });
 
@@ -132,6 +140,27 @@ export class GhostPublisher implements IPublisher {
       // Look the slug up before every write, so a retry after a timeout finds the earlier post.
       const existing = await this.findBySlug(base, article.slug);
 
+      // The cover becomes the feature image; a post that already has one keeps it (a retry or an
+      // update must not upload it again). A failed upload never stops the article.
+      let cover: Record<string, unknown> | undefined;
+      if (article.cover && !existing?.feature_image) {
+        try {
+          const url = await this.coverUrl(base, article);
+          Object.assign(post, {
+            feature_image: url,
+            feature_image_alt: article.cover.alt.slice(0, MAX_FEATURE_ALT_LENGTH),
+            ...(article.cover.caption
+              ? { feature_image_caption: captionHtml(article.cover.caption, markdownToSafeHtml) }
+              : {})
+          });
+          cover = { url, uploaded: Boolean(article.cover.file) };
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          this.logger.warn("Ghost cover image not set", { slug: article.slug, error: message });
+          cover = { error: message };
+        }
+      }
+
       // An update never takes a live post offline unless asked to publish.
       const update: Partial<typeof post> = { ...post };
       if (status !== "publish") {
@@ -168,6 +197,7 @@ export class GhostPublisher implements IPublisher {
           link: saved.url,
           status: saved.status,
           slug: saved.slug,
+          ...(cover ? { cover } : {}),
           endpoint: base,
           action: existing ? "updated" : "created"
         }
@@ -263,6 +293,44 @@ export class GhostPublisher implements IPublisher {
   async findExisting(article: Pick<PublishArticle, "slug">): Promise<ExistingPost | null> {
     const found = await this.findBySlug(ghostAdminBase(this.config.endpoint), article.slug);
     return found ? { id: found.id, url: found.url } : null;
+  }
+
+  /**
+   * Where the feature image is: uploaded through the images API, or, for an image that may only
+   * be shown from its source (Unsplash), that address as is (ADR-066).
+   */
+  private async coverUrl(base: string, article: PublishArticle): Promise<string> {
+    const cover = article.cover!;
+    if (!cover.file) {
+      if (!cover.url)
+        throw new GhostRequestError("invalid_request", "The cover has no file and no address");
+      return cover.url;
+    }
+    const fileName = `${article.slug}.${imageExtension(cover.contentType)}`;
+    const form = new FormData();
+    form.append(
+      "file",
+      new Blob([await readFile(cover.file)], { type: cover.contentType }),
+      fileName
+    );
+    form.append("purpose", "image");
+    form.append("ref", fileName);
+    const { "Content-Type": _json, ...headers } = this.headers();
+    void _json;
+    const response = await ghostFetch(
+      `${base}/images/upload/`,
+      { method: "POST", headers, body: form },
+      { timeoutMs: this.config.timeoutMs }
+    );
+    const parsed = imageUploadSchema.safeParse(await response.json().catch(() => undefined));
+    if (!parsed.success) {
+      throw new GhostRequestError(
+        "unexpected_response",
+        "Ghost returned an invalid response to the image upload",
+        response.status
+      );
+    }
+    return parsed.data.images[0]!.url;
   }
 
   /** A fresh token per request: they last five minutes, and a run can take longer than that. */
