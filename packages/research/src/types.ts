@@ -25,6 +25,11 @@ export class FetchError extends Error {
 export interface FetchRequest {
   url: string;
   signal?: AbortSignal;
+  /**
+   * Fetch a binary file (an image) instead of text: only these media types are accepted, the
+   * bytes are returned in `bytes`, and `maxBytes` replaces the fetcher's limit.
+   */
+  binary?: { types: string[]; maxBytes?: number };
 }
 
 export interface FetchedContent {
@@ -37,8 +42,10 @@ export interface FetchedContent {
   contentType: string;
   /** Size of the body in bytes. */
   size: number;
-  /** The body decoded as text (charset of the response, UTF-8 when absent or unknown). */
+  /** The body decoded as text (charset of the response, UTF-8 when absent or unknown); empty for a binary fetch. */
   body: string;
+  /** The raw body of a binary fetch. */
+  bytes?: Uint8Array;
 }
 
 /** Every research feature reads external content through this port and no other way. */

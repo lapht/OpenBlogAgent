@@ -117,7 +117,28 @@ export const WIZARD = {
     ],
     files: "Only files (Markdown), for static sites or to copy by hand.",
     filesHint: "Articles are saved in the data volume, folder articles/.",
-    test: "Test the connection"
+    test: "Test the connection",
+    imagesTitle: "Cover images (optional)",
+    imagesIntro:
+      "Every article gets a free cover photo with its credit and license, from Openverse, with nothing to set up. A free key adds more photos; a Cloudflare account can draw an image when no photo fits.",
+    imagesStrategy: "Cover images",
+    imagesStockThenAi: "Photos; draw one with AI when none fits",
+    imagesStock: "Photos only",
+    imagesAi: "Always drawn with AI",
+    imagesOff: "No cover images",
+    imagesKeysGuide: [
+      'Pexels: free key at https://www.pexels.com/api/ (sign up, then "Your API key").',
+      "Unsplash: free access key at https://unsplash.com/developers (New Application). Not used with WordPress, whose cover images must be copies."
+    ],
+    pexelsKey: "Pexels API key",
+    unsplashKey: "Unsplash access key",
+    cloudflareGuide: [
+      "AI images: create a free Cloudflare account at https://dash.cloudflare.com/sign-up.",
+      "Copy the Account ID shown on the account's home page.",
+      'Open My Profile → API Tokens → Create Token, use the "Workers AI" template and copy the token.'
+    ],
+    cloudflareAccount: "Cloudflare account ID",
+    cloudflareToken: "Cloudflare API token"
   },
   rhythm: {
     title: "Rhythm and budget",

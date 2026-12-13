@@ -73,10 +73,19 @@ export {
   type FactCheckInput
 } from "./factcheck/agent";
 export {
+  coverBriefSchema,
+  createCoverAgent,
+  type CoverAgent,
+  type CoverBrief
+} from "./cover/agent";
+export { buildCoverAltPrompt, buildCoverBriefPrompt } from "./prompts/cover";
+export {
+  coverCredit,
   finishArticle,
   FINISH_MARKER,
   linkCitations,
   stripFinishing,
+  type CoverCredit,
   type FinishOptions,
   type VerificationSummary
 } from "./finishing/render";

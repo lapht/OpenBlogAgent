@@ -185,7 +185,7 @@ export class SafeContentFetcher implements ContentFetcher {
     }
 
     try {
-      return await this.follow(request.url, controller.signal);
+      return await this.follow(request.url, controller.signal, request.binary);
     } catch (error) {
       const failure = this.toFetchError(error, request.url, timedOut, controller.signal);
       logger.warn("Fetch failed", { url: failure.url, code: failure.code, status: failure.status });
@@ -215,8 +215,14 @@ export class SafeContentFetcher implements ContentFetcher {
     return fail("fetch_network", `Fetching failed: ${reason}`, url);
   }
 
-  private async follow(startUrl: string, signal: AbortSignal): Promise<FetchedContent> {
+  private async follow(
+    startUrl: string,
+    signal: AbortSignal,
+    binary?: FetchRequest["binary"]
+  ): Promise<FetchedContent> {
     let current = this.parse(startUrl, startUrl);
+    const allowedTypes = binary ? new Set(binary.types) : ALLOWED_TYPES;
+    const maxBytes = binary?.maxBytes ?? this.maxBytes;
 
     for (let hop = 0; ; hop++) {
       const address = await this.check(current, startUrl);
@@ -226,8 +232,9 @@ export class SafeContentFetcher implements ContentFetcher {
         signal,
         headers: {
           "user-agent": this.userAgent,
-          accept:
-            "text/html, application/xhtml+xml, application/xml, application/rss+xml, application/atom+xml, text/xml, application/json;q=0.9, text/plain;q=0.9",
+          accept: binary
+            ? binary.types.join(", ")
+            : "text/html, application/xhtml+xml, application/xml, application/rss+xml, application/atom+xml, text/xml, application/json;q=0.9, text/plain;q=0.9",
           "accept-encoding": "identity"
         }
       });
@@ -269,7 +276,7 @@ export class SafeContentFetcher implements ContentFetcher {
 
         const contentTypeHeader = response.headers["content-type"] ?? "";
         const contentType = contentTypeHeader.split(";")[0].trim().toLowerCase();
-        if (!ALLOWED_TYPES.has(contentType)) {
+        if (!allowedTypes.has(contentType)) {
           response.destroy();
           throw fail(
             "fetch_unsupported_type",
@@ -289,24 +296,26 @@ export class SafeContentFetcher implements ContentFetcher {
           );
         }
         const declared = Number(response.headers["content-length"]);
-        if (Number.isFinite(declared) && declared > this.maxBytes) {
+        if (Number.isFinite(declared) && declared > maxBytes) {
           response.destroy();
           throw fail(
             "fetch_too_large",
-            `Response of ${declared} bytes exceeds ${this.maxBytes}`,
+            `Response of ${declared} bytes exceeds ${maxBytes}`,
             startUrl,
             response.status
           );
         }
 
-        const body = await this.readBody(response, startUrl);
+        const body = await this.readBody(response, startUrl, maxBytes);
         return {
           url: startUrl,
           finalUrl: current.toString(),
           status: response.status,
           contentType,
           size: body.length,
-          body: decode(body, contentTypeHeader)
+          ...(binary
+            ? { body: "", bytes: new Uint8Array(body) }
+            : { body: decode(body, contentTypeHeader) })
         };
       } catch (error) {
         response.destroy();
@@ -315,19 +324,18 @@ export class SafeContentFetcher implements ContentFetcher {
     }
   }
 
-  private async readBody(response: TransportResponse, url: string): Promise<Buffer> {
+  private async readBody(
+    response: TransportResponse,
+    url: string,
+    maxBytes: number
+  ): Promise<Buffer> {
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const chunk of response.body) {
       size += chunk.length;
-      if (size > this.maxBytes) {
+      if (size > maxBytes) {
         response.destroy();
-        throw fail(
-          "fetch_too_large",
-          `Response exceeds ${this.maxBytes} bytes`,
-          url,
-          response.status
-        );
+        throw fail("fetch_too_large", `Response exceeds ${maxBytes} bytes`, url, response.status);
       }
       chunks.push(Buffer.from(chunk));
     }

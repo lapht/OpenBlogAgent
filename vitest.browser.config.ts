@@ -9,6 +9,8 @@ export default defineConfig({
       OPENBLOG_EMBEDDINGS_MODEL_DIR: "/nonexistent/openblog-test-model"
     },
     include: ["tests/browser/**/*.browser.ts"],
+    // The real server talks to this machine only (the test's model); public APIs stay unreached.
+    setupFiles: ["tests/setup/no-network.ts"],
     testTimeout: 90_000
   }
 });

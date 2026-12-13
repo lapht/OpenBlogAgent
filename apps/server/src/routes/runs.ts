@@ -439,6 +439,12 @@ export async function registerRunRoutes(
                 description:
                   "The claim check of a grounded run (ADR-064): when, how many claims and sources, each final claim with its verdict, source and excerpt, and the claims corrected or removed. Null without sources or with the check off.",
                 additionalProperties: true
+              },
+              cover: {
+                type: ["object", "null"],
+                description:
+                  "The cover image (ADR-066): `kind` (`stock` or `generated`), `source`, title, author, license and their links, `alt` text, the search `query` or the image `prompt`, `relevance`, `costUsd`, and whether a file is `stored` for publishing. Null when none was chosen.",
+                additionalProperties: true
               }
             }
           },

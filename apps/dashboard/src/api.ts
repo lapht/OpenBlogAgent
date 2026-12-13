@@ -209,6 +209,29 @@ export interface RunArticle {
   quality: { passed: boolean; violations: Violation[] } | null;
   /** The claim check (ADR-064); null without sources or with the check off. */
   verification?: Verification | null;
+  /** The cover image (ADR-066); null when none was chosen or covers are off. */
+  cover?: Cover | null;
+}
+
+export interface Cover {
+  kind: "stock" | "generated";
+  source: string;
+  url: string | null;
+  alt: string;
+  title: string | null;
+  pageUrl: string | null;
+  creator: string | null;
+  creatorUrl: string | null;
+  license: string | null;
+  licenseLabel: string | null;
+  licenseUrl: string | null;
+  site: string | null;
+  model: string | null;
+  query: string | null;
+  prompt: string | null;
+  relevance: number | null;
+  costUsd: number;
+  stored: boolean;
 }
 
 export interface CheckedClaim {

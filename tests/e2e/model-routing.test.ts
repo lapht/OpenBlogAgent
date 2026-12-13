@@ -85,7 +85,9 @@ describe("per-step model routing (offline)", () => {
     const result = await app.workflow.run({ topic: "Caching" });
 
     expect(result.status).toBe("published");
+    // Five agents, then the cover agent (ADR-066; no photo is reachable offline).
     expect(llm.prompts.map((entry) => entry.model)).toEqual([
+      undefined,
       undefined,
       undefined,
       undefined,
@@ -100,6 +102,7 @@ describe("per-step model routing (offline)", () => {
       "duplicate_check:null",
       "quality:null",
       "classification:fake",
+      "cover_image:fake",
       "finish:null",
       "publisher:null"
     ]);
@@ -144,7 +147,8 @@ describe("per-step model routing (offline)", () => {
       writer: "m/writer",
       editor: "m/editor",
       seo: "m/seo",
-      classification: "m/classification"
+      classification: "m/classification",
+      cover_image: "m/seo"
     });
     const details = await app.getRun(result.workflowId!);
     expect(details!.steps.map((entry) => [entry.step, entry.model])).toEqual([
@@ -155,6 +159,8 @@ describe("per-step model routing (offline)", () => {
       ["duplicate_check", null],
       ["quality", null],
       ["classification", "m/classification"],
+      // The cover agent runs on the SEO model.
+      ["cover_image", "m/seo"],
       ["finish", null],
       ["publisher", null]
     ]);

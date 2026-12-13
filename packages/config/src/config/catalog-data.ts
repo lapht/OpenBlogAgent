@@ -156,6 +156,23 @@ export const SETTING_GROUPS = [
       "OPENBLOG_NOTIFY_BASE_URL"
     ]
   },
+  {
+    id: "images",
+    label: "Cover images",
+    keys: [
+      "OPENBLOG_IMAGE_STRATEGY",
+      "OPENBLOG_IMAGE_LICENSES",
+      "OPENBLOG_IMAGE_MIN_RELEVANCE",
+      "OPENBLOG_PEXELS_API_KEY",
+      "OPENBLOG_UNSPLASH_ACCESS_KEY",
+      "OPENBLOG_CLOUDFLARE_ACCOUNT_ID",
+      "OPENBLOG_CLOUDFLARE_API_TOKEN",
+      "OPENBLOG_IMAGE_API_BASE_URL",
+      "OPENBLOG_IMAGE_API_KEY",
+      "OPENBLOG_IMAGE_API_MODEL",
+      "OPENBLOG_IMAGE_API_COST"
+    ]
+  },
   { id: "prompts", label: "Prompts", keys: ["OPENBLOG_PROMPTS_DIR"] },
   {
     id: "server",
@@ -318,6 +335,24 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
   OPENBLOG_SOURCES_MAX_CHARS_PER_SOURCE: "Characters of text kept from one page",
   OPENBLOG_FACT_CHECK:
     "Check every factual claim of an article with sources against them; unsupported claims are corrected, or the article is not published",
+  OPENBLOG_IMAGE_STRATEGY:
+    "How each article gets a cover image: stock photos, ai generation, stock-then-ai (generate only when no photo fits) or off",
+  OPENBLOG_IMAGE_LICENSES:
+    "Licenses a stock photo may have: commercial-modification (CC0, public domain, CC BY, CC BY-SA, Pexels, Unsplash), commercial (also CC BY-ND) or any (also non-commercial)",
+  OPENBLOG_IMAGE_MIN_RELEVANCE:
+    "A stock photo less relevant to the article than this (0 to 1) is not used",
+  OPENBLOG_PEXELS_API_KEY:
+    "Pexels API key, free at https://www.pexels.com/api/ (secret); Pexels is searched before Openverse",
+  OPENBLOG_UNSPLASH_ACCESS_KEY:
+    "Unsplash access key, free at https://unsplash.com/developers (secret); not used for WordPress, whose featured images must be copies",
+  OPENBLOG_CLOUDFLARE_ACCOUNT_ID:
+    "Cloudflare account id, for AI covers with Workers AI (FLUX.1 schnell, free daily allocation)",
+  OPENBLOG_CLOUDFLARE_API_TOKEN: "Cloudflare API token with the Workers AI permission (secret)",
+  OPENBLOG_IMAGE_API_BASE_URL:
+    "Base URL of an OpenAI-compatible images API (/images/generations), for AI covers when Cloudflare is not set",
+  OPENBLOG_IMAGE_API_KEY: "Key of that images API (secret)",
+  OPENBLOG_IMAGE_API_MODEL: "Image model of that API",
+  OPENBLOG_IMAGE_API_COST: "USD one image of that API costs, counted in the run's cost",
   OPENBLOG_AI_NOTE: "Add a note below every article saying it was written with the help of AI",
   OPENBLOG_AI_NOTE_TEXT:
     "Your own text for the AI note, in the blog's language; empty keeps the built-in one",

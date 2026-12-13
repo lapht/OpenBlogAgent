@@ -9,6 +9,7 @@ export default defineConfig({
       OPENBLOG_EMBEDDINGS_MODEL_DIR: "/nonexistent/openblog-test-model"
     },
     include: ["tests/**/*.test.ts"],
+    setupFiles: ["tests/setup/no-network.ts"],
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov"]

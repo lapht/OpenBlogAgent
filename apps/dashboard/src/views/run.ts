@@ -1,6 +1,7 @@
 import {
   ApiError,
   type CheckedClaim,
+  type Cover,
   type RunArticle,
   type RunDetails,
   type RunStep,
@@ -203,6 +204,39 @@ function verificationSection(report: Verification): HTMLElement {
   );
 }
 
+/** A link to an outside page (an image's page, its author, its license); text when unsafe. */
+const outside = (text: string, url: string | null): Node | string =>
+  url && /^https?:\/\//i.test(url)
+    ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, text)
+    : text;
+
+/** Where the cover image comes from, its license and its alt text (ADR-066). */
+function coverSection(cover: Cover): HTMLElement {
+  const summary =
+    cover.kind === "generated"
+      ? `Cover image: generated (${cover.source}${cover.model ? `, ${cover.model}` : ""})`
+      : `Cover image: photo from ${cover.site ?? cover.source}${cover.licenseLabel ? `, ${cover.licenseLabel}` : ""}`;
+  return h(
+    "details",
+    { class: "cover" },
+    h("summary", {}, summary),
+    definition([
+      ["Image", cover.title ? outside(cover.title, cover.pageUrl) : undefined],
+      ["Author", cover.creator ? outside(cover.creator, cover.creatorUrl) : undefined],
+      ["License", cover.licenseLabel ? outside(cover.licenseLabel, cover.licenseUrl) : undefined],
+      ["Alt text", cover.alt],
+      ["Searched for", cover.kind === "stock" ? (cover.query ?? undefined) : undefined],
+      ["Prompt", cover.prompt ?? undefined],
+      ["Relevance", cover.relevance === null ? undefined : cover.relevance.toFixed(2)],
+      ["Cost", cover.costUsd > 0 ? formatCost(cover.costUsd) : undefined],
+      [
+        "Published as",
+        cover.stored ? "a copy, uploaded with the post" : "shown from its source's address"
+      ]
+    ])
+  );
+}
+
 function articleSection(view: RunArticle, run: RunDetails): HTMLElement {
   const parts: Array<HTMLElement | null> = [];
   const quality = view.quality;
@@ -245,6 +279,7 @@ function articleSection(view: RunArticle, run: RunDetails): HTMLElement {
   }
 
   if (view.verification) parts.push(verificationSection(view.verification));
+  if (view.cover) parts.push(coverSection(view.cover));
 
   const article = view.article;
   if (!article) {

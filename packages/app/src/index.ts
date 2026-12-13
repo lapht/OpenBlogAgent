@@ -46,6 +46,7 @@ import { createSchedulerService, type SchedulerService } from "./scheduler";
 import { createSettingsService, openSecrets, type SettingsService } from "./settings";
 import { createEmbeddingProvider, createSemanticIndex, type SemanticIndex } from "./semantic";
 import { createSitePostService, internalLinksMax, type SitePostService } from "./site-posts";
+import { createCoverImageService } from "./cover-images";
 import { createAccessService, type AccessService } from "./access";
 import { createDryRunPublisher, trialWorkspace, type TrialResult } from "./trial";
 import { loadStaticTaxonomy } from "./taxonomy";
@@ -119,6 +120,7 @@ export {
   type ResearchService
 } from "./research";
 export { createAutoSources, MAX_ACTIVE_FEEDS, type AutoSources } from "./auto-sources";
+export { createCoverImageService, imageGenerator, MAX_COVER_BYTES } from "./cover-images";
 export {
   createSitePostService,
   internalLinksMax,
@@ -198,6 +200,8 @@ export interface ApplicationOverrides {
    * model id the vectors are stored with. Used only when the setting is not `none`.
    */
   embeddings?: { provider: EmbeddingProvider; model: string };
+  /** `fetch` for the image APIs: Openverse, Pexels, Unsplash, Cloudflare (tests). */
+  imageHttp?: (url: string, init?: RequestInit) => Promise<Response>;
   /**
    * The raw environment `config` was loaded from. With it, stored runtime settings apply and
    * environment variables lock their fields (ADR-048); without it, `config` is used as is.
@@ -452,6 +456,14 @@ async function buildRuntime(
     maxTags: taxonomyConfig.maxTags,
     allowDuplicates: config.OPENBLOG_ALLOW_DUPLICATES,
     semantic,
+    coverImage: createCoverImageService({
+      config,
+      fetcher,
+      semantic,
+      publisherId: config.OPENBLOG_DEFAULT_PUBLISHER ?? defaultPublisher?.id,
+      logger,
+      http: overrides.imageHttp
+    }),
     contentLanguage: config.OPENBLOG_CONTENT_LANGUAGE,
     briefDefaults: { audience: config.OPENBLOG_AUDIENCE, tone: config.OPENBLOG_TONE },
     publicationPolicy: config.OPENBLOG_PUBLICATION_POLICY,

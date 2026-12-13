@@ -142,6 +142,7 @@ describe("fact-check end to end (ADR-064)", () => {
       "duplicate_check",
       "quality",
       "classification",
+      "cover_image",
       "finish",
       "publisher"
     ]);

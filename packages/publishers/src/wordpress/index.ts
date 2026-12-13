@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { z } from "zod";
 
 import type { ILogger } from "@openblog/logger";
@@ -12,7 +14,7 @@ import type {
   SitePost
 } from "../types";
 import { MAX_SITE_POSTS } from "../types";
-import { plainText, SITE_POSTS_PAGE_SIZE } from "../site-posts";
+import { captionHtml, imageExtension, plainText, SITE_POSTS_PAGE_SIZE } from "../site-posts";
 import {
   WordPressRequestError,
   basicAuthHeader,
@@ -28,8 +30,11 @@ const postResponseSchema = z.object({
   id: z.number().int(),
   link: z.string().url(),
   status: z.string(),
-  slug: z.string()
+  slug: z.string(),
+  featured_media: z.number().int().optional()
 });
+
+const mediaResponseSchema = z.object({ id: z.number().int(), source_url: z.string().optional() });
 
 const livePostSchema = z.object({
   id: z.number().int(),
@@ -160,6 +165,21 @@ export class WordPressPublisher implements IPublisher {
         };
       }
 
+      // The cover becomes the featured image; a post that already has one keeps it (a retry or
+      // an update must not upload it again). A failed upload never stops the article.
+      let cover: Record<string, unknown> | undefined;
+      if (article.cover && !(existing?.featured_media && existing.featured_media > 0)) {
+        try {
+          const media = await this.uploadCover(article, headers.Authorization);
+          (payload as Record<string, unknown>).featured_media = media.id;
+          cover = { mediaId: media.id, url: media.source_url };
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          this.logger.warn("WordPress cover image not set", { slug: article.slug, error: message });
+          cover = { error: message };
+        }
+      }
+
       // An update never changes the status of a post that is already live unless asked to publish.
       const updatePayload: Partial<typeof payload> = { ...payload };
       if (status !== "publish") {
@@ -195,7 +215,8 @@ export class WordPressPublisher implements IPublisher {
           status: parsed.data.status,
           slug: parsed.data.slug,
           endpoint: postEndpoint,
-          action: existing ? "updated" : "created"
+          action: existing ? "updated" : "created",
+          ...(cover ? { cover } : {})
         }
       };
     } catch (error) {
@@ -218,6 +239,60 @@ export class WordPressPublisher implements IPublisher {
         }
       };
     }
+  }
+
+  /**
+   * Uploads the cover to the media library with its alt text and credit as caption (ADR-066).
+   * An image that may only be shown from its source (Unsplash) cannot be a WordPress featured
+   * image, so it is refused here.
+   */
+  private async uploadCover(
+    article: PublishArticle,
+    authorization: string
+  ): Promise<z.infer<typeof mediaResponseSchema>> {
+    const cover = article.cover!;
+    if (!cover.file) {
+      throw new WordPressRequestError(
+        "invalid_request",
+        "WordPress featured images must be uploaded; this image may not be copied"
+      );
+    }
+    const base = normalizeWordPressEndpoint(this.config.endpoint);
+    const fileName = `${article.slug}.${imageExtension(cover.contentType)}`;
+    const uploaded = await wordpressFetch(
+      `${base}/media`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: authorization,
+          "Content-Type": cover.contentType,
+          "Content-Disposition": `attachment; filename="${fileName}"`
+        },
+        body: await readFile(cover.file)
+      },
+      this.config.timeoutMs
+    );
+    const media = mediaResponseSchema.safeParse(await uploaded.json().catch(() => undefined));
+    if (!media.success) {
+      throw new WordPressRequestError(
+        "unexpected_response",
+        "WordPress returned an invalid response to the image upload",
+        uploaded.status
+      );
+    }
+    await wordpressFetch(
+      `${base}/media/${media.data.id}`,
+      {
+        method: "POST",
+        headers: { Authorization: authorization, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          alt_text: cover.alt,
+          ...(cover.caption ? { caption: captionHtml(cover.caption, markdownToSafeHtml) } : {})
+        })
+      },
+      this.config.timeoutMs
+    );
+    return media.data;
   }
 
   /**

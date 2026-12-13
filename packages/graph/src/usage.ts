@@ -96,6 +96,18 @@ export function currentUsage(): LlmUsage {
   return { ...(storage.getStore() ?? emptyUsage()) };
 }
 
+/**
+ * Adds a cost that is not a text generation (an image, ADR-066) to the run in progress: one call
+ * and its USD. The next model call enforces the budget with it.
+ */
+export function recordExternalCost(costUsd: number): void {
+  const usage = storage.getStore();
+  if (usage && costUsd > 0) {
+    usage.calls += 1;
+    usage.costUsd += costUsd;
+  }
+}
+
 function overBudget(usage: LlmUsage, budget: UsageBudget): boolean {
   return (
     (budget.maxTokens !== undefined && usage.totalTokens > budget.maxTokens) ||

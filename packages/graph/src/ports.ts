@@ -158,7 +158,15 @@ export interface StoredRunArticle {
   quality: { passed: boolean; violations: StoredViolation[] } | null;
   /** The latest claim check (ADR-064); null when the run had no sources or the check is off. */
   verification: StoredVerification | null;
+  /**
+   * The cover image (ADR-066): source, license, credit, alt text and cost; `stored` says whether a
+   * file is kept for publishing. Null when none was chosen or covers are off.
+   */
+  cover: StoredCover | null;
 }
+
+/** A run's cover image as reported: everything but the path of the kept file. */
+export type StoredCover = Omit<CoverImageRecord, "file"> & { stored: boolean };
 
 /** One claim of a verification report. */
 export interface StoredClaim {
@@ -349,4 +357,54 @@ export function semanticArticleText(article: {
     .map((part) => part?.trim())
     .filter(Boolean)
     .join("\n");
+}
+
+/** The cover image chosen for a run, as stored with its `cover_image` step (ADR-066). */
+export interface CoverImageRecord {
+  kind: "stock" | "generated";
+  /** `openverse`, `pexels`, `unsplash`, `cloudflare` or `openai-compatible`. */
+  source: string;
+  /** The image file kept for publishing; null for an image shown from its source's address. */
+  file: string | null;
+  /** The image's own address (stock), shown as is when `file` is null. */
+  url: string | null;
+  contentType: string | null;
+  alt: string;
+  title: string | null;
+  pageUrl: string | null;
+  creator: string | null;
+  creatorUrl: string | null;
+  /** License code (`by`, `cc0`, `pexels`) and how it is named (`CC BY 2.0`). */
+  license: string | null;
+  licenseLabel: string | null;
+  licenseUrl: string | null;
+  /** Where it was found (`Openverse`, `Pexels`, `Unsplash`) and its address. */
+  site: string | null;
+  siteUrl: string | null;
+  /** The model of a generated image. */
+  model: string | null;
+  /** What was searched for, and what a model was asked for. */
+  query: string | null;
+  prompt: string | null;
+  /** Relevance of a stock photo to the article (0 to 1). */
+  relevance: number | null;
+  /** USD the image cost (generation); 0 for stock photos. */
+  costUsd: number;
+}
+
+/**
+ * Finds the cover image of an article (ADR-066). Never throws for a source that fails: the run
+ * goes on without a cover (`cover: null`). `llm` is the run's tracked model, for the alt text.
+ */
+export interface CoverImagePort {
+  choose(
+    input: {
+      workflowId: string;
+      title: string;
+      keyword?: string;
+      summary?: string;
+      language: string;
+    },
+    context: { llm: LlmPort }
+  ): Promise<{ cover: CoverImageRecord | null }>;
 }

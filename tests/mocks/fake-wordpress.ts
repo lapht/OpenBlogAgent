@@ -10,6 +10,18 @@ export interface FakePost {
   title: string;
   excerpt?: string;
   date_gmt?: string;
+  featured_media?: number;
+}
+
+/** A file uploaded to the media library (ADR-066). */
+export interface FakeMedia {
+  id: number;
+  source_url: string;
+  type: string;
+  fileName: string;
+  size: number;
+  alt_text?: string;
+  caption?: string;
 }
 
 export interface FakeWordPressOptions {
@@ -23,6 +35,7 @@ export interface FakeWordPressOptions {
  */
 export function stubWordPress(options: FakeWordPressOptions = {}) {
   const posts: FakePost[] = [];
+  const media: FakeMedia[] = [];
   const requests: Array<{ method: string; url: string; body?: Record<string, unknown> }> = [];
   const failures = [...(options.failWrites ?? [])];
   let nextId = 100;
@@ -35,9 +48,12 @@ export function stubWordPress(options: FakeWordPressOptions = {}) {
     if (!url.startsWith(WORDPRESS_ENDPOINT)) {
       throw new Error(`Unexpected network call to ${url}`);
     }
-    const body = init?.body
-      ? (JSON.parse(String(init.body)) as Record<string, unknown>)
-      : undefined;
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    const binary = init?.body instanceof Uint8Array;
+    const body =
+      init?.body && !binary
+        ? (JSON.parse(String(init.body)) as Record<string, unknown>)
+        : undefined;
     requests.push({ method, url, body });
     const parsed = new URL(url);
 
@@ -76,13 +92,34 @@ export function stubWordPress(options: FakeWordPressOptions = {}) {
     const failure = failures.shift();
     if (failure) return json({ code: "boom" }, failure);
 
+    if (method === "POST" && parsed.pathname.endsWith("/media") && binary) {
+      const fileName = /filename="([^"]+)"/.exec(headers["Content-Disposition"] ?? "")?.[1] ?? "";
+      const item: FakeMedia = {
+        id: nextId++,
+        source_url: `https://blog.test/wp-content/uploads/${fileName}`,
+        type: headers["Content-Type"] ?? "",
+        fileName,
+        size: (init!.body as Uint8Array).length
+      };
+      media.push(item);
+      return json(item, 201);
+    }
+    const mediaMatch = parsed.pathname.match(/\/media\/(\d+)$/);
+    if (method === "POST" && mediaMatch) {
+      const item = media.find((entry) => entry.id === Number(mediaMatch[1]));
+      if (!item) return json({ code: "not_found" }, 404);
+      Object.assign(item, body);
+      return json(item);
+    }
+
     if (method === "POST") {
       const post: FakePost = {
         id: nextId++,
         slug: String(body?.slug),
         status: String(body?.status),
         title: String(body?.title),
-        link: `https://blog.test/${String(body?.slug)}`
+        link: `https://blog.test/${String(body?.slug)}`,
+        ...(typeof body?.featured_media === "number" ? { featured_media: body.featured_media } : {})
       };
       posts.push(post);
       return json(post, 201);
@@ -96,5 +133,10 @@ export function stubWordPress(options: FakeWordPressOptions = {}) {
   };
 
   vi.stubGlobal("fetch", vi.fn(handler));
-  return { posts, requests, writes: () => requests.filter((request) => request.method !== "GET") };
+  return {
+    posts,
+    media,
+    requests,
+    writes: () => requests.filter((request) => request.method !== "GET")
+  };
 }

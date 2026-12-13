@@ -13,6 +13,8 @@ import {
   type ArticleValidationRules,
   DEFAULT_ARTICLE_RULES,
   type EditorialReview,
+  coverCredit,
+  type CoverCredit,
   finishArticle,
   formatViolations,
   overridesFor,
@@ -42,6 +44,8 @@ import {
 import { z } from "zod";
 
 import type {
+  CoverImagePort,
+  CoverImageRecord,
   LlmPort,
   MemoryPort,
   NotifierPort,
@@ -60,6 +64,7 @@ import {
   type LlmUsage,
   currentModels,
   currentPromptHashes,
+  recordExternalCost,
   trackUsage,
   type UsageBudget,
   usageSince,
@@ -152,6 +157,57 @@ const internalLinkSchema = z.object({
   title: z.string(),
   url: z.string()
 });
+
+/** The cover image of a run, as stored with the `cover_image` step (ADR-066). */
+const coverImageSchema: z.ZodType<CoverImageRecord, z.ZodTypeDef, unknown> = z.object({
+  kind: z.enum(["stock", "generated"]),
+  source: z.string(),
+  file: z.string().nullable(),
+  url: z.string().nullable(),
+  contentType: z.string().nullable(),
+  alt: z.string(),
+  title: z.string().nullable(),
+  pageUrl: z.string().nullable(),
+  creator: z.string().nullable(),
+  creatorUrl: z.string().nullable(),
+  license: z.string().nullable(),
+  licenseLabel: z.string().nullable(),
+  licenseUrl: z.string().nullable(),
+  site: z.string().nullable(),
+  siteUrl: z.string().nullable(),
+  model: z.string().nullable(),
+  query: z.string().nullable(),
+  prompt: z.string().nullable(),
+  relevance: z.number().nullable(),
+  costUsd: z.number()
+});
+
+/** What the reader is told about a cover image. */
+function creditOf(cover: CoverImageRecord): CoverCredit {
+  return {
+    kind: cover.kind,
+    title: cover.title,
+    pageUrl: cover.pageUrl,
+    creator: cover.creator,
+    creatorUrl: cover.creatorUrl,
+    license: cover.licenseLabel,
+    licenseUrl: cover.licenseUrl,
+    site: cover.site,
+    siteUrl: cover.siteUrl,
+    model: cover.model
+  };
+}
+
+/** The cover as a publisher takes it: the kept file, or the address it must be shown from. */
+function publishCover(cover: CoverImageRecord | null | undefined, language: string) {
+  if (!cover || (!cover.file && !cover.url)) return undefined;
+  return {
+    ...(cover.file ? { file: cover.file } : { url: cover.url! }),
+    contentType: cover.contentType ?? "image/jpeg",
+    alt: cover.alt,
+    caption: coverCredit(creditOf(cover), language, { italic: false })
+  };
+}
 
 const nonEmptyTextSchema = z.string().trim().min(1);
 const classificationSchema = z.object({
@@ -519,6 +575,8 @@ export interface CreateArticleGenerationWorkflowOptions {
      */
     minSimilarity?: number;
   };
+  /** Finds a cover image for each article that passed the checks (ADR-066). Unset: no covers. */
+  coverImage?: CoverImagePort;
   /** Told when a run ends in a state that needs a person (the notifier decides which events it sends). */
   notifier?: NotifierPort;
   /** Per-run token and cost limits; a run that exceeds them stops with `budget_exceeded`. */
@@ -572,6 +630,8 @@ const graphState = Annotation.Root({
   review: optional<EditorialReview>(),
   /** The claim check of a grounded run (ADR-064). */
   verification: optional<VerificationReport>(),
+  /** The cover image (ADR-066); null when none fitted. */
+  cover: optional<CoverImageRecord | null>(),
   /** The article as the reader gets it: citations linked, sources, verification box, AI note. */
   finishedText: optional<string>(),
   /** Steps restored from a previous run; their nodes are skipped. */
@@ -615,6 +675,7 @@ const stepOutputSchemas: Record<string, z.ZodType<ArticleWorkflowUpdate, z.ZodTy
     qualityViolations: z.array(violationSchema).optional()
   }),
   classification: classificationSchema,
+  cover_image: z.object({ cover: coverImageSchema.nullable() }),
   finish: z.object({ finishedText: nonEmptyTextSchema }),
   publisher: z.object({ publishResult: publishResultSchema })
 };
@@ -906,6 +967,7 @@ export function createArticleGenerationWorkflow(
   const linksEnabled =
     (options.internalLinks?.max ?? 0) > 0 && memory?.listPublishedArticles !== undefined;
   const reviewEnabled = options.review?.enabled ?? false;
+  const coverEnabled = options.coverImage !== undefined;
   const reviewMinScore = options.review?.minScore ?? 7;
 
   const stepContext: StepContext = { logger, memory };
@@ -1329,11 +1391,36 @@ export function createArticleGenerationWorkflow(
       })
     )
     .addNode(
+      "cover_image",
+      step("cover_image", stepContext, async (state) => {
+        const seoOutput = required(state.seoOutput, "seoOutput");
+        const brief = requiredBrief(state);
+        const { cover } = await options.coverImage!.choose(
+          {
+            workflowId: required(state.workflowId, "workflowId"),
+            title: seoOutput.title,
+            keyword: brief.targetKeyword,
+            summary: seoOutput.metaDescription,
+            language: brief.language
+          },
+          { llm: llmFor("seo") }
+        );
+        recordExternalCost(cover?.costUsd ?? 0);
+        logger.info("Cover image chosen", {
+          source: cover?.source ?? "none",
+          license: cover?.license ?? undefined,
+          relevance: cover?.relevance ?? undefined
+        });
+        return { cover };
+      })
+    )
+    .addNode(
       "finish",
       step("finish", stepContext, async (state) => {
         const verification = state.verification;
         const finishedText = finishArticle(currentArticle(state), {
           language: requiredBrief(state).language,
+          ...(state.cover ? { cover: creditOf(state.cover) } : {}),
           sources: state.sources?.map(({ url, title }) => ({ url, title })),
           verification: verification && {
             checkedAt: verification.checkedAt,
@@ -1367,6 +1454,7 @@ export function createArticleGenerationWorkflow(
           author: "OpenBlogAgent",
           language: requiredBrief(state).language,
           revisesDraft: state.ownSlug === seoOutput.slug,
+          cover: publishCover(state.cover, requiredBrief(state).language),
           // Only this policy ever sends a live post straight from a run.
           status: policy === "publish_if_gate_passes" ? "publish" : "draft"
         };
@@ -1404,7 +1492,11 @@ export function createArticleGenerationWorkflow(
     .addEdge("editorial_review", "classification")
     .addEdge("regenerate", "writer")
     // A rejected article is still classified so a reviewer can publish it later.
-    .addEdge("classification", "finish")
+    // Only an article that passed the checks gets a cover: a parked one may never be published.
+    .addConditionalEdges("classification", (state) =>
+      coverEnabled && state.qualityPassed ? "cover_image" : "finish"
+    )
+    .addEdge("cover_image", "finish")
     .addConditionalEdges("finish", (state) =>
       state.qualityPassed && policy !== "publish_after_approval" ? "publisher" : END
     )
@@ -1805,6 +1897,8 @@ export function createArticleGenerationWorkflow(
         });
 
         const now = new Date().toISOString();
+        const language = (await approvalLanguage(workflowId)) ?? contentLanguage;
+        const cover = restoreState((await memory.loadWorkflow(workflowId))?.steps ?? []).cover;
         // The publisher looks the slug up first, so retrying after a failed approval does not duplicate.
         const publishResult = publishResultSchema.parse(
           await publisher.publish({
@@ -1817,8 +1911,9 @@ export function createArticleGenerationWorkflow(
             tags: article.tags,
             category: article.category ?? defaultCategory,
             author: "OpenBlogAgent",
-            language: (await approvalLanguage(workflowId)) ?? contentLanguage,
-            status: "publish"
+            language,
+            status: "publish",
+            cover: publishCover(cover, language)
           })
         );
         await memory.completeApproval({ workflowId, publishResult: { ...publishResult } });
@@ -1913,6 +2008,8 @@ export function createArticleGenerationWorkflow(
       const keepOutline = restored.completedSteps?.includes("planner") === true;
       const keepSources = restored.completedSteps?.includes("read_sources") === true;
       const keepLinks = restored.completedSteps?.includes("find_links") === true;
+      // The cover is about the subject, not the wording: a revision keeps it (no second cost).
+      const keepCover = restored.completedSteps?.includes("cover_image") === true;
       const lastPublish = [...stored.steps]
         .reverse()
         .find((entry) => entry.step === "publisher" && entry.status === "succeeded");
@@ -1943,12 +2040,14 @@ export function createArticleGenerationWorkflow(
                       completedSteps: [
                         ...(keepSources ? ["read_sources"] : []),
                         "planner",
-                        ...(keepLinks ? ["find_links"] : [])
+                        ...(keepLinks ? ["find_links"] : []),
+                        ...(keepCover ? ["cover_image"] : [])
                       ]
                     }
                   : {}),
                 ...(keepSources ? { sources: restored.sources } : {}),
                 ...(keepLinks ? { internalLinks: restored.internalLinks } : {}),
+                ...(keepCover ? { cover: restored.cover } : {}),
                 reviewerFeedback: feedback,
                 previousArticle: article ? stripFinishing(article.editedMarkdown) : undefined,
                 ownSlug: sentDraft ? (article?.slug ?? undefined) : undefined

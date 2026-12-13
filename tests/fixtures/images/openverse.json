@@ -1,0 +1,59 @@
+{
+  "result_count": 3,
+  "page_count": 1,
+  "page_size": 20,
+  "page": 1,
+  "results": [
+    {
+      "id": "nc-only",
+      "title": "Espresso cup on a desk",
+      "url": "https://live.staticflickr.com/1/nc.jpg",
+      "foreign_landing_url": "https://www.flickr.com/photos/a/1",
+      "creator": "Someone",
+      "creator_url": "https://www.flickr.com/photos/a",
+      "license": "by-nc",
+      "license_version": "2.0",
+      "license_url": "https://creativecommons.org/licenses/by-nc/2.0/",
+      "provider": "flickr",
+      "source": "flickr",
+      "tags": [{ "name": "coffee" }, { "name": "cup" }, { "name": "desk" }],
+      "width": 1600,
+      "height": 1000,
+      "mature": false
+    },
+    {
+      "id": "f5b1c8a0-coffee",
+      "title": "Coffee cup on a wooden desk",
+      "url": "https://live.staticflickr.com/2/coffee.jpg",
+      "foreign_landing_url": "https://www.flickr.com/photos/b/2",
+      "creator": "Jane Doe",
+      "creator_url": "https://www.flickr.com/photos/b",
+      "license": "by",
+      "license_version": "2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "provider": "flickr",
+      "source": "flickr",
+      "tags": [{ "name": "coffee" }, { "name": "cup" }, { "name": "wood" }],
+      "width": 2048,
+      "height": 1365,
+      "mature": false
+    },
+    {
+      "id": "mountain",
+      "title": "Mountain lake at dawn",
+      "url": "https://upload.wikimedia.org/3/lake.jpg",
+      "foreign_landing_url": "https://commons.wikimedia.org/wiki/File:Lake.jpg",
+      "creator": "John Roe",
+      "creator_url": null,
+      "license": "cc0",
+      "license_version": "1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "provider": "wikimedia",
+      "source": "wikimedia",
+      "tags": [{ "name": "lake" }, { "name": "mountain" }],
+      "width": 3000,
+      "height": 2000,
+      "mature": false
+    }
+  ]
+}

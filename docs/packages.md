@@ -22,13 +22,14 @@ npm workspaces under the `@openblog/*` scope, all private and released together 
 
 ## Adapters
 
-| Workspace                                                  | Responsibility                                                                                  |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [`@openblog/providers`](../packages/providers/README.md)   | OpenRouter, OpenAI-compatible and Ollama: generation, embeddings, retries, fallback order       |
-| [`@openblog/publishers`](../packages/publishers/README.md) | Markdown, WordPress and Ghost publishers, the publisher manager, taxonomy providers             |
-| [`@openblog/storage`](../packages/storage/README.md)       | SQLite: migrations, runs and steps, backlog, scheduler, settings, encrypted secrets, embeddings |
-| [`@openblog/research`](../packages/research/README.md)     | SSRF-safe fetcher, source page reader, feeds and sitemaps, candidate scoring                    |
-| [`@openblog/notify`](../packages/notify/README.md)         | Webhook notifications (generic, Slack, Discord)                                                 |
+| Workspace                                                  | Responsibility                                                                                                         |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| [`@openblog/providers`](../packages/providers/README.md)   | OpenRouter, OpenAI-compatible and Ollama: generation, embeddings, retries, fallback order                              |
+| [`@openblog/publishers`](../packages/publishers/README.md) | Markdown, WordPress and Ghost publishers, the publisher manager, taxonomy providers                                    |
+| [`@openblog/storage`](../packages/storage/README.md)       | SQLite: migrations, runs and steps, backlog, scheduler, settings, encrypted secrets, embeddings                        |
+| [`@openblog/research`](../packages/research/README.md)     | SSRF-safe fetcher, source page reader, feeds and sitemaps, candidate scoring                                           |
+| [`@openblog/images`](../packages/images/README.md)         | Cover images: Openverse, Pexels, Unsplash, Cloudflare Workers AI and OpenAI-compatible image APIs, licenses, relevance |
+| [`@openblog/notify`](../packages/notify/README.md)         | Webhook notifications (generic, Slack, Discord)                                                                        |
 
 ## Support
 
