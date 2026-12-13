@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { articleTypeSchema } from "./article-type";
+
 const text = (max: number) => z.string().trim().min(1).max(max);
 
 /** A language code such as `en`, `it` or `pt-BR` (BCP-47-ish: no registry lookup). */
@@ -37,7 +39,9 @@ export const articleBriefShape = {
   maxWords: z.number().int().positive().max(20000).optional(),
   notes: text(2000).optional(),
   /** Pages the article is grounded in: read before planning, listed as references in the article. */
-  sources: z.array(sourceUrlSchema).min(1).max(MAX_BRIEF_SOURCES).optional()
+  sources: z.array(sourceUrlSchema).min(1).max(MAX_BRIEF_SOURCES).optional(),
+  /** The kind of article: its structure, length and extra checks follow it (ADR-063). */
+  articleType: articleTypeSchema.optional()
 };
 
 /** Adds an issue when the word range is inverted; shared by every schema that carries the fields. */

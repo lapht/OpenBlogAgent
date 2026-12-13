@@ -13,6 +13,7 @@ import {
   DEFAULT_ARTICLE_RULES,
   type EditorialReview,
   formatViolations,
+  overridesFor,
   plannerOutlineSchema,
   type PromptOverrides,
   selectRelatedArticles,
@@ -24,6 +25,8 @@ import {
 import { withLogContext, withScope, type ILogger } from "@openblog/logger";
 import type { PublishArticle, PublishResult } from "@openblog/publishers";
 import {
+  articleTypeWords,
+  type ArticleType,
   articleBriefSchema,
   articleBriefShape,
   checkBriefWordRange,
@@ -741,8 +744,14 @@ export function createArticleGenerationWorkflow(
   const baseRules: ArticleValidationRules = { ...DEFAULT_ARTICLE_RULES, ...qualityRules };
   const contentLanguage = options.contentLanguage ?? "en";
 
-  /** The word range is the brief's own, else the quality configuration's, so writer and gate agree. */
+  /**
+   * The word range is the brief's own, else the quality configuration's (scaled by the article
+   * type, ADR-063), so writer and gate agree.
+   */
   function resolveBrief(brief: ArticleBrief): ResolvedArticleBrief {
+    const typeWords = brief.articleType
+      ? articleTypeWords(brief.articleType, baseRules)
+      : undefined;
     const resolved = {
       ...brief,
       language: brief.language ?? contentLanguage,
@@ -752,8 +761,8 @@ export function createArticleGenerationWorkflow(
       ...((brief.tone ?? options.briefDefaults?.tone)
         ? { tone: brief.tone ?? options.briefDefaults?.tone }
         : {}),
-      minWords: brief.minWords ?? baseRules.minWords,
-      maxWords: brief.maxWords ?? baseRules.maxWords
+      minWords: brief.minWords ?? typeWords?.minWords ?? baseRules.minWords,
+      maxWords: brief.maxWords ?? typeWords?.maxWords ?? baseRules.maxWords
     };
     // A range that the configuration alone makes empty stays the gate's business, as before.
     const fromBrief = brief.minWords !== undefined || brief.maxWords !== undefined;
@@ -805,22 +814,30 @@ export function createArticleGenerationWorkflow(
     const model = options.models?.[agent];
     return model ? { id: llm.id, generate: (request) => llm.generate({ ...request, model }) } : llm;
   };
-  const plannerAgent = createPlannerAgent(llmFor("planner"), {
-    promptTemplate: options.prompts?.planner
-  });
-  const writerAgent = createWriterAgent(llmFor("writer"), {
-    promptTemplate: options.prompts?.writer
-  });
-  const editorAgent = createEditorAgent(llmFor("editor"), {
-    promptTemplate: options.prompts?.editor
-  });
-  const seoAgent = createSeoAgent(llmFor("seo"), { promptTemplate: options.prompts?.seo });
-  const classificationAgent = createClassificationAgent(llmFor("classification"), {
-    promptTemplate: options.prompts?.classification
-  });
-  const reviewAgent = createEditorialReviewAgent(llmFor("review"), {
-    promptTemplate: options.prompts?.review
-  });
+  /** The agents of a run of `type`: built once per type, with that type's prompt overrides (ADR-063). */
+  const agentSets = new Map<ArticleType | undefined, ReturnType<typeof buildAgents>>();
+  function buildAgents(type: ArticleType | undefined) {
+    const prompts = overridesFor(options.prompts, type);
+    return {
+      planner: createPlannerAgent(llmFor("planner"), { promptTemplate: prompts.planner }),
+      writer: createWriterAgent(llmFor("writer"), { promptTemplate: prompts.writer }),
+      editor: createEditorAgent(llmFor("editor"), { promptTemplate: prompts.editor }),
+      seo: createSeoAgent(llmFor("seo"), { promptTemplate: prompts.seo }),
+      classification: createClassificationAgent(llmFor("classification"), {
+        promptTemplate: prompts.classification
+      }),
+      review: createEditorialReviewAgent(llmFor("review"), { promptTemplate: prompts.review })
+    };
+  }
+  function agents(state: ArticleWorkflowState) {
+    const type = state.brief?.articleType;
+    let set = agentSets.get(type);
+    if (!set) {
+      set = buildAgents(type);
+      agentSets.set(type, set);
+    }
+    return set;
+  }
   const linksEnabled =
     (options.internalLinks?.max ?? 0) > 0 && memory?.listPublishedArticles !== undefined;
   const reviewEnabled = options.review?.enabled ?? false;
@@ -892,11 +909,11 @@ export function createArticleGenerationWorkflow(
           await memory.savePrompt({
             workflowId: state.workflowId,
             promptType: "planner",
-            content: plannerAgent.buildPrompt(input)
+            content: agents(state).planner.buildPrompt(input)
           });
         }
 
-        const outline = plannerOutlineSchema.parse(await plannerAgent.run(input));
+        const outline = plannerOutlineSchema.parse(await agents(state).planner.run(input));
 
         logger.info("Planner output ready", { outline, topic: state.topic });
 
@@ -947,11 +964,11 @@ export function createArticleGenerationWorkflow(
           await memory.savePrompt({
             workflowId: state.workflowId,
             promptType: "writer",
-            content: writerAgent.buildPrompt(input)
+            content: agents(state).writer.buildPrompt(input)
           });
         }
 
-        const article = nonEmptyTextSchema.parse(await writerAgent.run(input));
+        const article = nonEmptyTextSchema.parse(await agents(state).writer.run(input));
 
         logger.info("Writer output ready", { articleLength: article.length, topic: state.topic });
 
@@ -961,7 +978,7 @@ export function createArticleGenerationWorkflow(
     .addNode(
       "editor",
       step("editor", stepContext, async (state) => {
-        const editorOutput = await editorAgent.run({
+        const editorOutput = await agents(state).editor.run({
           rawText: required(state.article, "article"),
           brief: requiredBrief(state)
         });
@@ -979,7 +996,7 @@ export function createArticleGenerationWorkflow(
       "seo",
       step("seo", stepContext, async (state) => {
         const seoOutput = seoOutputSchema.parse(
-          await seoAgent.run({
+          await agents(state).seo.run({
             outline: required(state.outline, "outline"),
             articleText: currentArticle(state),
             brief: requiredBrief(state)
@@ -1062,6 +1079,7 @@ export function createArticleGenerationWorkflow(
             seo: state.seoOutput,
             keyword: requiredBrief(state).targetKeyword,
             language: requiredBrief(state).language,
+            articleType: requiredBrief(state).articleType,
             sources: state.sources
               ? [...new Set(state.sources.flatMap((source) => [source.url, source.finalUrl]))]
               : undefined,
@@ -1104,7 +1122,7 @@ export function createArticleGenerationWorkflow(
       "editorial_review",
       step("editorial_review", stepContext, async (state) => {
         const seoOutput = required(state.seoOutput, "seoOutput");
-        const review = await reviewAgent.run({
+        const review = await agents(state).review.run({
           outline: required(state.outline, "outline"),
           articleText: currentArticle(state),
           title: seoOutput.title,
@@ -1154,7 +1172,7 @@ export function createArticleGenerationWorkflow(
         const availableTags = taxonomy ? await taxonomy.listTags() : [];
 
         const { category, tags } = classificationSchema.parse(
-          await classificationAgent.run({
+          await agents(state).classification.run({
             articleText: currentArticle(state),
             availableCategories,
             availableTags,

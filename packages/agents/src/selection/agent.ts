@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { TextGenerationProvider } from "@openblog/providers";
-import type { EditorialProfile } from "@openblog/types";
+import { ARTICLE_TYPES, type ArticleType, type EditorialProfile } from "@openblog/types";
 
 import { buildSelectionPrompt } from "../prompts/selection";
 import { generateStructured, type StructuredOutputOptions } from "../structured-output";
@@ -17,7 +17,18 @@ export const selectionJudgmentsSchema = z.object({
         timeliness: mark,
         value: mark,
         risk: mark,
-        reason: z.string().trim().min(1).max(400)
+        reason: z.string().trim().min(1).max(400),
+        /** Article types that suit the topic, best first (ADR-063); unknown names are left out. */
+        types: z
+          .array(z.string())
+          .default([])
+          .transform((names) =>
+            [...new Set(names.map((name) => name.trim().toLowerCase()))]
+              .filter((name): name is ArticleType =>
+                (ARTICLE_TYPES as readonly string[]).includes(name)
+              )
+              .slice(0, 3)
+          )
       })
     )
     .min(1)

@@ -8,6 +8,7 @@ import {
   type CandidateStatus,
   type ResearchService
 } from "@openblog/app";
+import { ARTICLE_TYPES } from "@openblog/types";
 
 import { ApiError } from "../errors";
 import { createAuthGuard } from "../plugins/access";
@@ -117,6 +118,11 @@ const briefProperties = {
     maxItems: 5,
     items: { type: "string", format: "uri", maxLength: 2000, pattern: "^https?://" },
     description: "Pages the article is grounded in; read first and listed as references."
+  },
+  articleType: {
+    type: "string",
+    enum: [...ARTICLE_TYPES],
+    description: "Article type: its structure, length and extra checks follow it (ADR-063)."
   }
 } as const;
 

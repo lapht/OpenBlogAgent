@@ -148,6 +148,8 @@ export interface RunSummary {
   costUsd: number;
   review: RunReview | null;
   models: Record<string, string>;
+  /** The article type of the brief (ADR-063); null without one. */
+  articleType: string | null;
 }
 
 export interface StepUsage {
@@ -228,6 +230,7 @@ export interface StartRunBody {
   maxWords?: number;
   notes?: string;
   sources?: string[];
+  articleType?: string;
 }
 
 export type CandidateStatus = "new" | "accepted" | "dropped" | "used";

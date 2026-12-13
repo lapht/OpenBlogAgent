@@ -270,18 +270,20 @@ A brief can name up to 5 `sources` (http or https URLs; `--source <url>`, repeat
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
 | `OPENBLOG_PROMPTS_DIR` | none    | Directory with optional `planner.md`, `writer.md`, `editor.md`, `seo.md`, `classification.md` and `review.md` |
 
+A file named `<agent>.<type>.md` (for example `writer.tutorial.md` or `planner.news.md`) applies only to runs of that article type and wins over `<agent>.md` for them (ADR-063); the types are `news`, `tutorial`, `guide`, `comparison`, `list` and `analysis`.
+
 A file replaces the instructions (role, style, tone) of that agent's prompt; a missing file keeps the built-in text, and without the variable nothing changes. The parts the code depends on are always added after your text and cannot be overridden: the output language, the brief fields, the JSON structure and rules the replies are parsed with, the outline and article text, and for the writer the requirements the quality gate enforces (no H1, H2 sections, the word range). The two ends of the pipeline therefore stay safe, while house style is yours. The reference material of a grounded run and the reference requirements are part of that fixed code too.
 
 Placeholders, written `{{name}}` (unset brief fields render as nothing):
 
-| Agent            | Placeholders                                                                                                                                                                                                  |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `planner`        | `{{topic}}` (required), `{{brief.language}}`, `{{brief.audience}}`, `{{brief.tone}}`, `{{brief.targetKeyword}}`, `{{brief.secondaryKeywords}}`, `{{brief.notes}}`, `{{brief.minWords}}`, `{{brief.maxWords}}` |
-| `writer`         | `{{topic}}` (required), `{{outline}}` and the `brief.*` ones                                                                                                                                                  |
-| `editor`         | the `brief.*` ones                                                                                                                                                                                            |
-| `seo`            | `{{outline}}` and the `brief.*` ones                                                                                                                                                                          |
-| `classification` | `{{maxTags}}`                                                                                                                                                                                                 |
-| `review`         | `{{title}}`, `{{metaDescription}}`, `{{outline}}`                                                                                                                                                             |
+| Agent            | Placeholders                                                                                                                                                                                                                           |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `planner`        | `{{topic}}` (required), `{{brief.language}}`, `{{brief.audience}}`, `{{brief.tone}}`, `{{brief.targetKeyword}}`, `{{brief.secondaryKeywords}}`, `{{brief.notes}}`, `{{brief.articleType}}`, `{{brief.minWords}}`, `{{brief.maxWords}}` |
+| `writer`         | `{{topic}}` (required), `{{outline}}` and the `brief.*` ones                                                                                                                                                                           |
+| `editor`         | the `brief.*` ones                                                                                                                                                                                                                     |
+| `seo`            | `{{outline}}` and the `brief.*` ones                                                                                                                                                                                                   |
+| `classification` | `{{maxTags}}`                                                                                                                                                                                                                          |
+| `review`         | `{{title}}`, `{{metaDescription}}`, `{{outline}}`                                                                                                                                                                                      |
 
 The files are checked when the application is created (every CLI command and the server start): a missing directory, an unreadable or empty file, an unknown placeholder, a stray `{{` or a planner/writer file without `{{topic}}` stops it with a message naming the file, before any run. Each step execution stores the SHA-256 of the first prompt it sent (`workflow_steps.prompt_hash`, `promptHash` per step in `GET /runs/{id}`), so a run shows which text it used.
 

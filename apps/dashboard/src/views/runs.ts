@@ -2,6 +2,7 @@ import { ApiError, type RunSummary } from "../api.js";
 import { errorBox, errorMessage, type ViewContext } from "../context.js";
 import { h, replaceChildren } from "../dom.js";
 import {
+  articleTypeLabel,
   formatCost,
   formatRelative,
   formatTokens,
@@ -25,6 +26,9 @@ function runRow(run: RunSummary): HTMLElement {
       "td",
       { class: "topic" },
       h("a", { href }, run.topic),
+      run.articleType
+        ? h("small", { class: "muted type" }, ` · ${articleTypeLabel(run.articleType)}`)
+        : null,
       run.failedStep ? h("small", { class: "muted" }, ` failed at ${run.failedStep}`) : null
     ),
     h("td", { class: "num" }, run.review ? run.review.overall.toFixed(1) : "–"),

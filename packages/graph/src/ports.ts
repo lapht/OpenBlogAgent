@@ -91,6 +91,8 @@ export interface StoredWorkflowSummary {
   review: StoredReview | null;
   /** The model each step last used (steps that made no call are absent). */
   models: Record<string, string>;
+  /** The article type of the brief (ADR-063); null for a run without one. */
+  articleType: string | null;
 }
 
 /** One stored execution of a step as the HTTP API shows it (without the step output). */

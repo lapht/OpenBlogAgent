@@ -445,7 +445,8 @@ export class MemoryService {
       totalTokens: totals.get(workflow.id)?.totalTokens ?? 0,
       costUsd: totals.get(workflow.id)?.costUsd ?? 0,
       review: (reviews.get(workflow.id) as { review?: StoredReview } | undefined)?.review ?? null,
-      models: models.get(workflow.id) ?? {}
+      models: models.get(workflow.id) ?? {},
+      articleType: articleTypeOf(workflow.metadata)
     }));
   }
 
@@ -473,6 +474,7 @@ export class MemoryService {
       costUsd: steps.reduce((sum, record) => sum + (record.usage?.costUsd ?? 0), 0),
       review: (review as { review?: StoredReview } | undefined)?.review ?? null,
       models: this.stepRepository.latestModels([workflowId]).get(workflowId) ?? {},
+      articleType: articleTypeOf(workflow.metadata),
       decisions: this.decisionRepository.getByWorkflowId(workflowId).map((decision) => ({
         action: decision.action,
         actor: decision.actor,
@@ -582,4 +584,10 @@ export class MemoryService {
       { errorCode: params.errorCode, failedStep: params.failedStep }
     );
   }
+}
+
+/** The article type of the brief a run was started with (ADR-063); null when it has none. */
+function articleTypeOf(metadata: Record<string, unknown>): string | null {
+  const brief = metadata.brief as { articleType?: unknown } | undefined;
+  return typeof brief?.articleType === "string" ? brief.articleType : null;
 }

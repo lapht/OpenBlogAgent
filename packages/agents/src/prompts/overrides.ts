@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import type { ArticleType } from "@openblog/types";
+
 export const PROMPT_AGENTS = [
   "planner",
   "writer",
@@ -11,7 +13,24 @@ export const PROMPT_AGENTS = [
 export type PromptAgent = (typeof PROMPT_AGENTS)[number];
 
 /** Operator-written instructions per agent; an agent without an entry keeps its built-in text. */
-export type PromptOverrides = Partial<Record<PromptAgent, string>>;
+export type AgentPromptOverrides = Partial<Record<PromptAgent, string>>;
+
+/**
+ * The overrides of every agent, plus those that apply only to one article type (ADR-063): for a
+ * run of that type, `byType[type][agent]` wins over `[agent]`.
+ */
+export type PromptOverrides = AgentPromptOverrides & {
+  byType?: Partial<Record<ArticleType, AgentPromptOverrides>>;
+};
+
+/** The overrides a run of `type` uses: the type's own, else the general ones. */
+export function overridesFor(
+  overrides: PromptOverrides | undefined,
+  type: ArticleType | undefined
+): AgentPromptOverrides {
+  const { byType, ...general } = overrides ?? {};
+  return { ...general, ...(type ? byType?.[type] : undefined) };
+}
 
 const BRIEF_PLACEHOLDERS = [
   "brief.language",
@@ -20,6 +39,7 @@ const BRIEF_PLACEHOLDERS = [
   "brief.targetKeyword",
   "brief.secondaryKeywords",
   "brief.notes",
+  "brief.articleType",
   "brief.minWords",
   "brief.maxWords"
 ] as const;

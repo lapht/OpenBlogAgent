@@ -1,7 +1,9 @@
+import { ARTICLE_TYPE_DESCRIPTIONS, ARTICLE_TYPES } from "@openblog/types";
+
 import { languageName } from "./brief";
 import type { SelectionAgentInput } from "../selection/agent";
 
-export const SELECTION_PROMPT_VERSION = "1";
+export const SELECTION_PROMPT_VERSION = "2";
 
 const clean = (value: string) =>
   value.replaceAll("</candidate", "<\\/candidate").replaceAll("\n", " ");
@@ -37,6 +39,8 @@ export function buildSelectionPrompt(input: SelectionAgentInput): string {
     "- `timeliness` (0-10): how much it matters now (fresh news high, evergreen middle, stale low).",
     "- `value` (0-10): how much an article on it would add for the readers beyond what is easy to find.",
     "- `risk` (0-10): how likely the article would be thin, misleading, controversial or hard to back with sources; higher is worse.",
+    "- `types`: one to three article types that suit the topic, best first, from:",
+    ...ARTICLE_TYPES.map((type) => `  - ${type}: ${ARTICLE_TYPE_DESCRIPTIONS[type]}`),
     `- \`reason\`: one sentence, in ${languageName(input.language)}, saying why it is or is not worth writing now.`,
     "",
     "Return this exact JSON structure:",
@@ -49,6 +53,7 @@ export function buildSelectionPrompt(input: SelectionAgentInput): string {
             timeliness: 6,
             value: 7,
             risk: 2,
+            types: ["guide", "list"],
             reason: "Why it is worth writing."
           }
         ]

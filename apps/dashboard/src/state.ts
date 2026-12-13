@@ -60,10 +60,25 @@ export type BriefFormValues = Partial<
     | "minWords"
     | "maxWords"
     | "notes"
-    | "sources",
+    | "sources"
+    | "articleType",
     string
   >
 > & { force?: boolean };
+
+/** The built-in article types (ADR-063), as the brief form offers them; blank lets the agent choose. */
+export const ARTICLE_TYPE_OPTIONS: ReadonlyArray<[string, string]> = [
+  ["news", "News"],
+  ["tutorial", "Tutorial"],
+  ["guide", "Evergreen guide"],
+  ["comparison", "Comparison"],
+  ["list", "List"],
+  ["analysis", "Analysis"]
+];
+
+/** How a run's article type is shown: its label, or the raw value when unknown. */
+export const articleTypeLabel = (type: string | null | undefined): string | null =>
+  type ? (ARTICLE_TYPE_OPTIONS.find(([value]) => value === type)?.[1] ?? type) : null;
 
 export type BriefFormResult =
   | { ok: true; body: StartRunBody }
@@ -145,7 +160,8 @@ export function parseBriefFields(values: BriefFormValues): BriefFieldsResult {
     audience: trimmed(values.audience),
     tone: trimmed(values.tone),
     targetKeyword: trimmed(values.targetKeyword),
-    notes: trimmed(values.notes)
+    notes: trimmed(values.notes),
+    articleType: trimmed(values.articleType)
   };
   const brief: BriefFields = {};
   for (const [key, value] of Object.entries(optional)) {
@@ -164,7 +180,14 @@ export function briefToFormValues(
 ): BriefFormValues {
   if (!brief) return {};
   const values: BriefFormValues = {};
-  for (const key of ["language", "audience", "tone", "targetKeyword", "notes"] as const) {
+  for (const key of [
+    "language",
+    "audience",
+    "tone",
+    "targetKeyword",
+    "notes",
+    "articleType"
+  ] as const) {
     if (typeof brief[key] === "string") values[key] = brief[key] as string;
   }
   for (const key of ["minWords", "maxWords"] as const) {

@@ -1,4 +1,6 @@
-import { primaryLanguage } from "@openblog/types";
+import { primaryLanguage, type ArticleType } from "@openblog/types";
+
+import { ARTICLE_TYPE_GUIDES } from "../article-types";
 
 export type ViolationSeverity = "error" | "warning";
 
@@ -26,7 +28,12 @@ export type ViolationCode =
   | "keyword_density_high"
   | "references_missing"
   | "reference_not_provided"
-  | "internal_link_not_offered";
+  | "internal_link_not_offered"
+  | "news_intro_incomplete"
+  | "tutorial_steps_missing"
+  | "comparison_table_missing"
+  | "list_items_too_few"
+  | "analysis_sources_too_few";
 
 export interface ArticleViolation {
   code: ViolationCode;
@@ -129,7 +136,13 @@ export interface ArticleValidationInput {
    * invented.
    */
   internalLinks?: { urls: string[]; origins?: string[] };
+  /** The article type; enables its extra rules (ADR-063). */
+  articleType?: ArticleType;
 }
+
+/** Ordered list items a tutorial needs; numbered items a list article needs. */
+const MIN_TUTORIAL_STEPS = 3;
+const MIN_LIST_ITEMS = 5;
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FENCE_PATTERN = /^\s*(```|~~~)/;
@@ -167,11 +180,12 @@ export function validateArticle(
   }
 
   const h2 = headings.filter((heading) => heading.level === 2);
-  if (h2.length < config.minH2) {
-    add(
-      "too_few_h2",
-      `The article has ${h2.length} H2 sections; it needs at least ${config.minH2}.`
-    );
+  const minH2 = Math.max(
+    config.minH2,
+    (input.articleType && ARTICLE_TYPE_GUIDES[input.articleType].minH2) || 0
+  );
+  if (h2.length < minH2) {
+    add("too_few_h2", `The article has ${h2.length} H2 sections; it needs at least ${minH2}.`);
   }
 
   if (input.outline && input.outline.length > 0) {
@@ -323,12 +337,102 @@ export function validateArticle(
     }
   }
 
+  if (input.articleType) {
+    typeRules(input.articleType, { prose, headings, sources: input.sources ?? [] }, add);
+  }
+
   const repeated = findRepeatedParagraph(prose, config.minRepeatedParagraphWords);
   if (repeated) {
     add("repeated_paragraph", `A paragraph is repeated: "${repeated}".`);
   }
 
   return { passed: !violations.some((v) => v.severity === "error"), violations };
+}
+
+/** The extra rules of an article type (ADR-063); code blocks are already out of `prose`. */
+function typeRules(
+  type: ArticleType,
+  article: { prose: string; headings: Heading[]; sources: string[] },
+  add: (code: ViolationCode, message: string) => void
+): void {
+  const lines = article.prose.split(/\r?\n/);
+  switch (type) {
+    case "news": {
+      const intro = introduction(article.prose);
+      const dated =
+        /\b(?:19|20)\d{2}\b/.test(intro) || /\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b/.test(intro);
+      const sourced =
+        article.sources.length === 0 ||
+        extractUrls(intro).some((url) =>
+          article.sources.map(urlIdentity).includes(urlIdentity(url))
+        );
+      if (!dated || !sourced) {
+        add(
+          "news_intro_incomplete",
+          `A news article must state in its introduction ${[
+            ...(dated ? [] : ["the date of the event, with the year"]),
+            ...(sourced ? [] : ["a link to the source that reports it"])
+          ].join(" and ")}.`
+        );
+      }
+      return;
+    }
+    case "tutorial": {
+      const steps = lines.filter((line) => /^\s{0,3}\d+[.)]\s+\S/.test(line)).length;
+      if (steps < MIN_TUTORIAL_STEPS) {
+        add(
+          "tutorial_steps_missing",
+          `A tutorial must give its procedure as a numbered list of at least ${MIN_TUTORIAL_STEPS} steps (1., 2., 3.); it has ${steps}.`
+        );
+      }
+      return;
+    }
+    case "comparison": {
+      const table = lines.some(
+        (line, index) =>
+          /^\s*\|.*\|\s*$/.test(line) &&
+          /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[index + 1] ?? "")
+      );
+      if (!table) {
+        add(
+          "comparison_table_missing",
+          "A comparison must include a Markdown table that puts the options side by side (a header row, then a separator row such as | --- | --- |)."
+        );
+      }
+      return;
+    }
+    case "list": {
+      const numbered = article.headings.filter(
+        (heading) => heading.level >= 2 && heading.level <= 3 && /^\d+[.)]?\s/.test(heading.text)
+      ).length;
+      if (numbered < MIN_LIST_ITEMS) {
+        add(
+          "list_items_too_few",
+          `A list article needs at least ${MIN_LIST_ITEMS} items, each with an H2 or H3 heading that starts with its number (## 1. ...); it has ${numbered}.`
+        );
+      }
+      return;
+    }
+    case "analysis": {
+      const offered = new Set(article.sources.map(urlIdentity));
+      if (offered.size < 2) return;
+      const cited = new Set(
+        extractUrls(article.prose)
+          .map(urlIdentity)
+          .filter((url) => offered.has(url))
+      );
+      if (cited.size < 2) {
+        add(
+          "analysis_sources_too_few",
+          `An analysis must link to at least two different sources; it links to ${cited.size}.`
+        );
+      }
+      return;
+    }
+    case "guide":
+      // Its rule is the higher H2 minimum, checked with the other heading rules.
+      return;
+  }
 }
 
 /** Renders violations as a bullet list to put in a regeneration prompt. */

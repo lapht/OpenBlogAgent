@@ -4,7 +4,7 @@ import type { LlmPort } from "@openblog/graph";
 import type { ILogger } from "@openblog/logger";
 import { tokenOverlap } from "@openblog/research";
 import type { CandidateJudgment, CandidateRecord, TopicBacklogStore } from "@openblog/storage";
-import type { EditorialProfile } from "@openblog/types";
+import { articleTypeSchema, type ArticleType, type EditorialProfile } from "@openblog/types";
 
 import type { ProfileService } from "./profile";
 import type { ResearchService } from "./research";
@@ -27,6 +27,11 @@ const JUDGMENT_TTL_MS = 7 * 86_400_000;
 export const DUPLICATE_OVERLAP = 0.5;
 /** Points a subject loses per place in the rotation (0: the subject written least recently). */
 const ROTATION_PENALTY = 2;
+
+/** After this many articles of one type in a row, that type rests (ADR-063). */
+export const MAX_SAME_TYPE = 2;
+/** Types tried after the model's suggestions, when those all rest. */
+const FALLBACK_TYPES: readonly ArticleType[] = ["guide", "analysis", "list"];
 
 const DAY_MS = 86_400_000;
 
@@ -75,6 +80,37 @@ export function rotationRanks(subjects: string[], recentSubjects: Array<string |
   };
 }
 
+/**
+ * The article type of a chosen topic (ADR-063): the model's suggestions in order (news first for a
+ * timely topic it suits), skipping a type used for the last `MAX_SAME_TYPE` articles in a row;
+ * when every suggestion rests, the first fallback type that does not. No suggestion, no type: the
+ * article is the generic one. Pure.
+ */
+export function chooseArticleType(
+  suggested: readonly string[],
+  timely: boolean,
+  recentTypes: Array<string | null>
+): { type: ArticleType | undefined; resting: ArticleType | null } {
+  const valid = [
+    ...new Set(
+      suggested.flatMap((name) => {
+        const parsed = articleTypeSchema.safeParse(name);
+        return parsed.success ? [parsed.data] : [];
+      })
+    )
+  ];
+  if (valid.length === 0) return { type: undefined, resting: null };
+  if (timely && valid.includes("news")) valid.unshift(...valid.splice(valid.indexOf("news"), 1));
+  const last = recentTypes.slice(0, MAX_SAME_TYPE);
+  const same =
+    last.length === MAX_SAME_TYPE && last[0] && last.every((type) => type === last[0])
+      ? last[0]
+      : null;
+  if (valid[0] !== same) return { type: valid[0], resting: null };
+  const type = [...valid, ...FALLBACK_TYPES].find((entry) => entry !== same)!;
+  return { type, resting: valid[0]! };
+}
+
 /** Up to `SHORTLIST_SIZE` by score, with at most two per subject while others are available. Pure. */
 export function shortlist<T extends { subject: string | null; score: number; id: string }>(
   candidates: T[]
@@ -100,7 +136,7 @@ export interface Judged {
   candidate: CandidateRecord;
   judgment: Pick<
     CandidateJudgment,
-    "relevance" | "timeliness" | "value" | "risk" | "reason"
+    "relevance" | "timeliness" | "value" | "risk" | "reason" | "types"
   > | null;
 }
 
@@ -344,11 +380,31 @@ export function createTopicSelector(options: TopicSelectorOptions): TopicSelecto
           : []),
         ...(chosen.candidate.subject ? [`subject "${chosen.candidate.subject}"`] : [])
       ];
+      // A type set by a person on the candidate stays; otherwise the judgment suggests one.
+      const given = articleTypeSchema.safeParse(chosen.candidate.brief?.articleType);
+      let articleType: ArticleType | undefined = given.success ? given.data : undefined;
+      if (!articleType && chosen.judgment) {
+        const recentTypes = backlog
+          .recentlyUsed(10)
+          .map((candidate) => (candidate.brief?.articleType as string | undefined) ?? null);
+        const picked = chooseArticleType(
+          chosen.judgment.types ?? [],
+          isTimely(chosen.candidate, now),
+          recentTypes
+        );
+        articleType = picked.type;
+        if (picked.type) {
+          extras.push(
+            `type "${picked.type}"${picked.resting ? ` ("${picked.resting}" rests after ${MAX_SAME_TYPE} in a row)` : ""}`
+          );
+        }
+      }
       const note = `Chosen by the autopilot: ${reasonFor(chosen, extras)}`;
       outcome.chosen = research.accept(chosen.candidate.id, {
         by,
         note,
-        useEnrichment: Boolean(chosen.candidate.enrichment)
+        useEnrichment: Boolean(chosen.candidate.enrichment),
+        ...(articleType ? { brief: { ...chosen.candidate.brief, articleType } } : {})
       });
       logger.info("Autopilot chose a topic", {
         candidateId: chosen.candidate.id,

@@ -1,10 +1,12 @@
 import type { ArticleBrief } from "@openblog/types";
 
+import { plannerTypeLines } from "../article-types";
+
 import { briefLines, briefValues, languageLines } from "./brief";
 import { renderPromptTemplate } from "./overrides";
 import { sourceNoteLines, type SourceNote } from "./sources";
 
-export const PLANNER_PROMPT_VERSION = "3";
+export const PLANNER_PROMPT_VERSION = "4";
 
 /**
  * `template` is an operator override of the instructions (validated placeholders); the language,
@@ -19,6 +21,7 @@ export function buildPlannerPrompt(
   const context = [
     ...languageLines(brief, "Write the section titles in {language}."),
     ...briefLines(brief, ["audience", "tone", "keywords", "notes"]),
+    ...plannerTypeLines(brief?.articleType),
     ...sourceNoteLines(sources)
   ];
   const contract = [
@@ -39,7 +42,8 @@ export function buildPlannerPrompt(
     `Create a simple and practical article outline for the topic: ${topic}`,
     ...context,
     ...contract,
-    "Create 4 to 6 sections maximum.",
+    // A type brings its own structure; without one the outline stays the generic blog post.
+    ...(brief?.articleType ? [] : ["Create 4 to 6 sections maximum."]),
     "Avoid overly broad, academic, or redundant sections.",
     "The outline should be suitable for a clear blog post, not a long-form essay.",
     "Include an introduction and a conclusion through the section titles."
