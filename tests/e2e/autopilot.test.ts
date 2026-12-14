@@ -80,7 +80,9 @@ describe("autopilot (ADR-058)", () => {
         OPENBLOG_POSTS_PER_WEEK: "3",
         OPENBLOG_PUBLISH_DAYS: "mon,wed,fri",
         OPENBLOG_PUBLISH_TIME: "09:00",
-        OPENBLOG_TIMEZONE: "Europe/Rome"
+        OPENBLOG_TIMEZONE: "Europe/Rome",
+        // Without the calendar (ADR-067): runs start on the rhythm and publish when they finish.
+        OPENBLOG_CALENDAR_BUFFER: "0"
       },
       fakeProvider()
     );

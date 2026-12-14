@@ -24,3 +24,17 @@ export function captionHtml(markdown: string, toHtml: (markdown: string) => stri
     .trim()
     .replace(/^<p>([\s\S]*)<\/p>$/, "$1");
 }
+
+/**
+ * When a post to publish is scheduled for (ADR-067), else undefined: the caller (the calendar)
+ * asks for a schedule only for a slot still ahead, so a target schedules such a post as given.
+ */
+export function futurePublishAt(article: {
+  status?: string;
+  publishAt?: string;
+  schedule?: boolean;
+}): Date | undefined {
+  if (article.status !== "publish" || !article.schedule || !article.publishAt) return undefined;
+  const at = new Date(article.publishAt);
+  return Number.isNaN(at.getTime()) ? undefined : at;
+}

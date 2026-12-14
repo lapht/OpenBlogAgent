@@ -205,6 +205,8 @@ export class MarkdownPublisher implements IPublisher {
       author: article.author,
       language: article.language,
       ...(article.status ? { status: article.status } : {}),
+      // The calendar's slot (ADR-067): the file is written when it is due, dated with the slot.
+      ...(article.publishAt ? { date: article.publishAt } : {}),
       ...(image && article.cover
         ? {
             image,

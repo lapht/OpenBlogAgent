@@ -119,6 +119,14 @@ export {
   type EnrichOutcome,
   type ResearchService
 } from "./research";
+export {
+  calendarActive,
+  createPublishingCalendar,
+  slotsBetween,
+  weeklySlots,
+  type CalendarView,
+  type PublishingCalendar
+} from "./calendar";
 export { createAutoSources, MAX_ACTIVE_FEEDS, type AutoSources } from "./auto-sources";
 export { createCoverImageService, imageGenerator, MAX_COVER_BYTES } from "./cover-images";
 export {
@@ -585,6 +593,10 @@ async function buildRuntime(
             config,
             store: memoryStore.scheduler,
             autopilotStore: memoryStore.autopilot,
+            calendar: {
+              store: memoryStore.calendar,
+              canSchedule: () => publisherManager.canSchedule()
+            },
             guard: {
               state: memoryStore.serverState,
               probes: {

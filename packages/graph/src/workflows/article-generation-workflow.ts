@@ -97,7 +97,12 @@ export const articleWorkflowInputSchema = z
   .object({
     ...articleBriefShape,
     /** Generate even if the topic, slug or title was already published. Recorded on the run. */
-    force: z.boolean().optional()
+    force: z.boolean().optional(),
+    /**
+     * Kept for the publishing calendar (ADR-067): when the checks pass nothing is sent; the article
+     * waits for `approve`, whatever the policy. Recorded on the run, so a resume or revision keeps it.
+     */
+    hold: z.boolean().optional()
   })
   .superRefine(checkBriefWordRange);
 
@@ -383,6 +388,10 @@ export interface ApprovalInput {
   approvedBy: string;
   /** Required to approve an article that did not pass the quality gate; recorded. */
   overrideReason?: string;
+  /** The publishing calendar's slot (ISO 8601) the post belongs to (ADR-067). */
+  publishAt?: string;
+  /** The slot is ahead: a target that schedules natively keeps the post scheduled until then. */
+  schedule?: boolean;
 }
 
 export interface ApprovalResult {
@@ -625,6 +634,8 @@ const graphState = Annotation.Root({
   /** A revision whose earlier version is at the target under this slug: not a duplicate of itself. */
   ownSlug: optional<string>(),
   force: Annotation<boolean>({ default: () => false, reducer: (_, update) => update }),
+  /** The article waits for the calendar's `approve` (ADR-067): the publisher is not called. */
+  hold: Annotation<boolean>({ default: () => false, reducer: (_, update) => update }),
   duplicate: optional<DuplicateInfo>(),
   llmUsage: optional<LlmUsage>(),
   review: optional<EditorialReview>(),
@@ -1498,7 +1509,7 @@ export function createArticleGenerationWorkflow(
     )
     .addEdge("cover_image", "finish")
     .addConditionalEdges("finish", (state) =>
-      state.qualityPassed && policy !== "publish_after_approval" ? "publisher" : END
+      state.qualityPassed && !state.hold && policy !== "publish_after_approval" ? "publisher" : END
     )
     .addEdge("publisher", END)
     .compile();
@@ -1578,9 +1589,12 @@ export function createArticleGenerationWorkflow(
     workflowMemory: { workflowId: string } | null,
     force: boolean,
     restored: ArticleWorkflowUpdate = {},
-    priorUsage: LlmUsage = emptyUsage()
+    priorUsage: LlmUsage = emptyUsage(),
+    hold = false
   ): Promise<ArticleWorkflowResult> {
     const { topic } = brief;
+    // A held run behaves as `publish_after_approval`: the calendar approves it at its slot.
+    const runPolicy: PublicationPolicy = hold ? "publish_after_approval" : policy;
     logger.info("Starting article workflow", {
       topic,
       workflow: ARTICLE_GENERATION_WORKFLOW_NAME
@@ -1598,6 +1612,7 @@ export function createArticleGenerationWorkflow(
             topic,
             brief,
             force,
+            hold,
             workflowId: workflowMemory?.workflowId
           }),
         priorUsage
@@ -1630,8 +1645,8 @@ export function createArticleGenerationWorkflow(
       const violations = finalState.qualityViolations ?? [];
       const awaitingApproval =
         !needsReview &&
-        (policy === "publish_after_approval" ||
-          (policy === "draft" && publishResult?.success === true));
+        (runPolicy === "publish_after_approval" ||
+          (runPolicy === "draft" && publishResult?.success === true));
       const failure: WorkflowFailure | undefined = needsReview
         ? {
             step: "quality",
@@ -1706,7 +1721,7 @@ export function createArticleGenerationWorkflow(
         logger.info("Article workflow waiting for approval", {
           topic,
           workflow: ARTICLE_GENERATION_WORKFLOW_NAME,
-          policy,
+          policy: runPolicy,
           workflowId: workflowMemory?.workflowId
         });
       } else {
@@ -1789,7 +1804,11 @@ export function createArticleGenerationWorkflow(
     },
 
     async begin(input: ArticleWorkflowInput): Promise<PendingRun> {
-      const { force: requestedForce, ...parsedBrief } = articleWorkflowInputSchema.parse(input);
+      const {
+        force: requestedForce,
+        hold,
+        ...parsedBrief
+      } = articleWorkflowInputSchema.parse(input);
       // Resolved before anything is stored or sent to a provider: an unusable brief fails here.
       const brief = resolveBrief(parsedBrief);
       const { topic } = brief;
@@ -1803,7 +1822,8 @@ export function createArticleGenerationWorkflow(
             // it; the word range stays unresolved so a resume follows later changes to the limits.
             metadata: {
               brief: { ...parsedBrief, language: brief.language },
-              ...(force ? { force: true } : {})
+              ...(force ? { force: true } : {}),
+              ...(hold ? { hold: true } : {})
             }
           })
         : null;
@@ -1835,7 +1855,7 @@ export function createArticleGenerationWorkflow(
               }
             }
 
-            return execute(brief, workflowMemory, force);
+            return execute(brief, workflowMemory, force, {}, emptyUsage(), Boolean(hold));
           })
       };
     },
@@ -1913,6 +1933,8 @@ export function createArticleGenerationWorkflow(
             author: "OpenBlogAgent",
             language,
             status: "publish",
+            ...(input.publishAt ? { publishAt: input.publishAt } : {}),
+            ...(input.schedule ? { schedule: true } : {}),
             cover: publishCover(cover, language)
           })
         );
@@ -2056,7 +2078,8 @@ export function createArticleGenerationWorkflow(
               stored.steps.reduce(
                 (total, previous) => addUsage(total, previous.usage ?? emptyUsage()),
                 emptyUsage()
-              )
+              ),
+              stored.metadata?.hold === true
             );
           })
       };
@@ -2112,7 +2135,8 @@ export function createArticleGenerationWorkflow(
           stored.steps.reduce(
             (total, previous) => addUsage(total, previous.usage ?? emptyUsage()),
             emptyUsage()
-          )
+          ),
+          stored.metadata?.hold === true
         );
       });
     }

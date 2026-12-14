@@ -297,6 +297,15 @@ export const envSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.coerce.number().min(0).optional()
   ),
+  /**
+   * Publishing calendar (ADR-067): with the autopilot, `publish_if_gate_passes` and a rhythm, articles
+   * go live on the rhythm's slots and this many ready ones are kept ahead. 0: no calendar.
+   */
+  OPENBLOG_CALENDAR_BUFFER: z.coerce.number().int().min(0).max(10).default(2),
+  /** A news article waiting in the calendar older than this many days at its slot is discarded. */
+  OPENBLOG_CALENDAR_NEWS_MAX_AGE_DAYS: z.coerce.number().int().min(1).max(30).default(3),
+  /** News articles of the calendar go live when ready instead of at the next slot. */
+  OPENBLOG_CALENDAR_NEWS_IMMEDIATE: envBoolean(false),
   /** The server runs `schedule run-once` by itself every interval (ADR-055). Off until set up. */
   OPENBLOG_SCHEDULER_ENABLED: envBoolean(false),
   /**

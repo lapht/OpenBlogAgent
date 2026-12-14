@@ -64,7 +64,9 @@ export interface AutopilotEvent {
     | "retry_scheduled"
     | "discarded"
     | "paused"
-    | "unpublished";
+    | "unpublished"
+    | "scheduled"
+    | "published";
   workflowId?: string;
   candidateId?: string;
   detail: string;
