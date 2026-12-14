@@ -14,7 +14,13 @@ import type {
   SitePost
 } from "../types";
 import { MAX_SITE_POSTS } from "../types";
-import { captionHtml, imageExtension, plainText, SITE_POSTS_PAGE_SIZE } from "../site-posts";
+import {
+  captionHtml,
+  futurePublishAt,
+  imageExtension,
+  plainText,
+  SITE_POSTS_PAGE_SIZE
+} from "../site-posts";
 import { markdownToSafeHtml } from "../wordpress/markdown";
 import {
   GHOST_ACCEPT_VERSION,
@@ -75,6 +81,7 @@ export interface GhostPublisherConfig {
 
 export class GhostPublisher implements IPublisher {
   readonly id = "ghost";
+  readonly schedules = true;
   readonly name = "Ghost Publisher";
 
   constructor(
@@ -123,6 +130,7 @@ export class GhostPublisher implements IPublisher {
     try {
       const base = ghostAdminBase(this.config.endpoint);
       const status = article.status ?? this.config.status ?? "draft";
+      const scheduledFor = futurePublishAt(article);
 
       // Ghost has no categories: the category becomes the first (primary) tag.
       const tagNames = [...new Set([article.category, ...(article.tags ?? [])].filter(Boolean))];
@@ -132,7 +140,9 @@ export class GhostPublisher implements IPublisher {
         html: markdownToSafeHtml(article.content),
         custom_excerpt: article.summary.slice(0, MAX_EXCERPT_LENGTH),
         tags: tagNames.map((name) => ({ name })),
-        status: status === "publish" ? "published" : "draft"
+        status: status === "publish" ? (scheduledFor ? "scheduled" : "published") : "draft",
+        // A post due later is scheduled: Ghost puts a `scheduled` post live at `published_at`.
+        ...(scheduledFor ? { published_at: scheduledFor.toISOString() } : {})
       };
 
       this.logger.info("Ghost publisher payload prepared", { slug: article.slug, status });

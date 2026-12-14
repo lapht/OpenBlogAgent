@@ -231,3 +231,26 @@ export const BLOG = {
   dropped: "Dropped",
   file: (path: string) => `Also read: the sources file ${path}`
 } as const;
+
+export const CALENDAR = {
+  title: "Calendar",
+  intro:
+    "When articles go live. The agent writes ahead and keeps a few verified articles ready, so a slot is filled even if the AI service is down for a day. Read-only: the rhythm is set in the setup.",
+  off: "The calendar is off: it runs when the autopilot publishes automatically and a weekly rhythm is set (OPENBLOG_CALENDAR_BUFFER above 0).",
+  buffer: (ready: number, size: number) => `${ready} of ${size} articles ready ahead`,
+  timezone: (zone: string) => `Times in ${zone}`,
+  slots: "Next slots",
+  free: "Free: the next ready article takes it",
+  ready: "Ready, waiting for a slot",
+  noReady: "Nothing ready yet: the next check writes one.",
+  recent: "Recently published",
+  noRecent: "Nothing published through the calendar yet.",
+  news: "news",
+  status: {
+    ready: "Ready",
+    scheduled: "Scheduled",
+    published: "Published",
+    reverted: "Taken back",
+    discarded: "Discarded"
+  } as Record<string, string>
+} as const;

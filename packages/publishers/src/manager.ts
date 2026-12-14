@@ -116,6 +116,14 @@ export class DefaultPublisherManager implements IPublisherManager {
     return (await publisher?.findExisting?.(article)) ?? null;
   }
 
+  canSchedule(options?: { publisherId?: string }): boolean {
+    const publisher = this.resolvePublisher(
+      {} as PublishArticle,
+      options?.publisherId ?? this.config.defaultPublisherId
+    );
+    return publisher?.schedules === true;
+  }
+
   async unpublish(slug: string, options?: { publisherId?: string }): Promise<{ detail: string }> {
     const publisher = this.resolvePublisher(
       { slug } as PublishArticle,

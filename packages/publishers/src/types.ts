@@ -30,6 +30,16 @@ export interface PublishArticle {
    */
   status?: "draft" | "publish";
   /**
+   * With `status: "publish"`: the calendar's slot (ISO 8601) the post belongs to (ADR-067), its
+   * publication date where the target takes one (the Markdown front matter's `date`).
+   */
+  publishAt?: string;
+  /**
+   * With `publishAt` still ahead: a target that schedules natively (`IPublisher.schedules`) keeps
+   * the post scheduled and puts it live then. Absent or false: live now.
+   */
+  schedule?: boolean;
+  /**
    * The article is a revision of the draft this workflow already sent under this slug, so a target
    * that protects existing files may replace that draft.
    */
@@ -90,6 +100,11 @@ export const MAX_SITE_POSTS = 1000;
 export interface IPublisher {
   id: Identifier;
   name: string;
+  /**
+   * The target keeps a post scheduled for `publishAt` and puts it live by itself (WordPress
+   * `future`, Ghost `scheduled`). Absent: the post must be sent when it is due (ADR-067).
+   */
+  readonly schedules?: boolean;
   validate(article: PublishArticle): Promise<PublisherValidationResult>;
   supports(article: PublishArticle): boolean;
   publish(article: PublishArticle): Promise<PublishResult>;
@@ -124,6 +139,8 @@ export interface IPublisherManager {
     article: Pick<PublishArticle, "slug">,
     options?: { publisherId?: string }
   ): Promise<ExistingPost | null>;
+  /** Whether the selected publisher schedules future posts by itself (ADR-067). */
+  canSchedule?(options?: { publisherId?: string }): boolean;
   /** Sets a live post back to draft on the selected publisher; throws when it cannot. */
   unpublish?(slug: string, options?: { publisherId?: string }): Promise<{ detail: string }>;
   /** The live posts of the selected publisher; null when it cannot list them. */

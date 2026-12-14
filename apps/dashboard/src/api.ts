@@ -77,6 +77,29 @@ export interface TopicSources {
 }
 
 /** `GET /profile`: the editorial profile and whether it matches the settings (ADR-060). */
+/** One article of the publishing calendar (ADR-067). */
+export interface CalendarEntryPayload {
+  workflowId: string;
+  title: string | null;
+  news: boolean;
+  newsDate?: string | null;
+  readyAt?: string;
+  slotAt?: string | null;
+  status: string;
+  link: string | null;
+  detail?: string | null;
+}
+
+/** `GET /calendar`. */
+export interface CalendarPayload {
+  active: boolean;
+  buffer: { size: number; ready: number };
+  timezone: string;
+  slots: Array<{ at: string; entry: CalendarEntryPayload | null }>;
+  ready: CalendarEntryPayload[];
+  recent: CalendarEntryPayload[];
+}
+
 export interface ProfilePayload {
   state: "current" | "no_subjects" | "missing" | "settings_changed" | "expired";
   subjects: string[];
@@ -565,6 +588,7 @@ export function createApiClient(options: ApiClientOptions) {
         { ...overrides, ...(force ? { force } : {}) }
       ),
     scheduleStatus: () => request<SchedulerStatus>("GET", "/schedule/status"),
+    calendar: () => request<CalendarPayload>("GET", "/calendar"),
     getSettings: () => request<SettingsPayload>("GET", "/settings"),
     updateSettings: (changes: Record<string, string | null>, note?: string) =>
       request<SettingsVersion>("PUT", "/settings", { changes, ...(note ? { note } : {}) }),

@@ -14,7 +14,13 @@ import type {
   SitePost
 } from "../types";
 import { MAX_SITE_POSTS } from "../types";
-import { captionHtml, imageExtension, plainText, SITE_POSTS_PAGE_SIZE } from "../site-posts";
+import {
+  captionHtml,
+  futurePublishAt,
+  imageExtension,
+  plainText,
+  SITE_POSTS_PAGE_SIZE
+} from "../site-posts";
 import {
   WordPressRequestError,
   basicAuthHeader,
@@ -61,6 +67,7 @@ export interface WordPressPublisherConfig {
 
 export class WordPressPublisher implements IPublisher {
   readonly id = "wordpress";
+  readonly schedules = true;
   readonly name = "WordPress Publisher";
 
   constructor(
@@ -121,12 +128,15 @@ export class WordPressPublisher implements IPublisher {
       const tagEntries = await this.tagProvider.resolveMany(article.tags ?? []);
 
       const status = article.status ?? this.config.status ?? "draft";
+      // A post due later is scheduled: WordPress puts a `future` post live at `date_gmt` (ADR-067).
+      const scheduledFor = futurePublishAt(article);
       const payload = {
         title: article.title,
         slug: article.slug,
         content: markdownToSafeHtml(article.content),
         excerpt: article.summary,
-        status,
+        status: scheduledFor ? "future" : status,
+        ...(scheduledFor ? { date_gmt: scheduledFor.toISOString().slice(0, 19) } : {}),
         categories: [categoryEntry.id],
         tags: tagEntries.map((t) => t.id)
       };

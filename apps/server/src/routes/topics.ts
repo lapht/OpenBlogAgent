@@ -253,6 +253,30 @@ export async function registerTopicRoutes(
     }
   );
 
+  app.get(
+    "/calendar",
+    {
+      schema: {
+        summary: "The publishing calendar",
+        description:
+          "Read-only (ADR-067): whether the calendar runs (autopilot, `publish_if_gate_passes`, a buffer and a rhythm), the ready articles against `OPENBLOG_CALENDAR_BUFFER`, the slots of the next two weeks with the article that took each, the ready articles without a slot (next first) and the latest ones that went live.",
+        tags: ["schedule"],
+        response: { 503: errorResponse }
+      }
+    },
+    async () => {
+      const view = application.scheduler?.calendar();
+      if (!view) {
+        throw new ApiError(
+          503,
+          "backlog_unavailable",
+          "The calendar needs the SQLite memory store"
+        );
+      }
+      return view;
+    }
+  );
+
   app.get<{ Querystring: { status?: CandidateStatus; limit?: number } }>(
     "/topics",
     {

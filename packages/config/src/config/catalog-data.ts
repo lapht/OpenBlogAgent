@@ -143,6 +143,9 @@ export const SETTING_GROUPS = [
       "OPENBLOG_PUBLISH_TIME",
       "OPENBLOG_TIMEZONE",
       "OPENBLOG_MAX_COST_PER_MONTH",
+      "OPENBLOG_CALENDAR_BUFFER",
+      "OPENBLOG_CALENDAR_NEWS_MAX_AGE_DAYS",
+      "OPENBLOG_CALENDAR_NEWS_IMMEDIATE",
       "OPENBLOG_SCHEDULE_INTERVAL_MINUTES"
     ]
   },
@@ -231,6 +234,12 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
   OPENBLOG_TIMEZONE: "IANA time zone of the schedule, e.g. Europe/Rome; unset: the server's",
   OPENBLOG_MAX_COST_PER_MONTH:
     "The scheduler starts nothing once this calendar month's steps cost this many USD",
+  OPENBLOG_CALENDAR_BUFFER:
+    "With the autopilot publishing automatically and a rhythm: ready articles kept ahead of the calendar's slots (0: no calendar)",
+  OPENBLOG_CALENDAR_NEWS_MAX_AGE_DAYS:
+    "Days after which a news article waiting in the calendar is stale and discarded instead of published",
+  OPENBLOG_CALENDAR_NEWS_IMMEDIATE:
+    "News articles go live as soon as they are ready instead of at the next slot (they still use it up)",
   OPENBLOG_SCHEDULER_ENABLED:
     "The server runs the scheduler (schedule run-once with collection) by itself every interval",
   OPENBLOG_AUTOPILOT:

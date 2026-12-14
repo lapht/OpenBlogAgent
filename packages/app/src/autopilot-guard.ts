@@ -183,6 +183,20 @@ export interface AutopilotGuard {
   /** The pause in force, if any, and the posts taken back to draft. */
   status(): { pause: AutopilotPause | null; reverted: RevertedPost[] };
   paused(): boolean;
+  /**
+   * The post-publish check of a post that went live outside a run (the calendar, ADR-067): true
+   * when it was taken back to draft. Never throws.
+   */
+  verifyPost(
+    workflowId: string,
+    post: { link: string; title: string | null; slug: string },
+    events: AutopilotEvent[]
+  ): Promise<boolean>;
+  /** A publish outside a run failed: a refusal of the credentials pauses the autopilot. */
+  publishFailed(
+    failure: { code: string; message: string },
+    events: AutopilotEvent[]
+  ): Promise<void>;
   /** Probes when paused and due; returns the pause still in force, or null once healthy. */
   checkPause(): Promise<AutopilotPause | null>;
   /** Checks a settled run: post-publish verification, then anomalies. Never throws. */
@@ -256,16 +270,30 @@ export function createAutopilotGuard(options: AutopilotGuardOptions): AutopilotG
     events: AutopilotEvent[]
   ): Promise<boolean> {
     const result = driven.result;
-    if (!options.fetcher || result?.status !== "published") return false;
+    if (result?.status !== "published") return false;
     const link = result.publishResult.metadata?.link;
     if (typeof link !== "string") return false; // Markdown files have no page to check.
-    const title = result.seoOutput.title ?? null;
+    return checkPost(
+      workflowId,
+      { link, title: result.seoOutput.title ?? null, slug: result.seoOutput.slug },
+      events
+    );
+  }
+
+  /** Fetches a live post and takes it back when it is broken; true when it was taken back. */
+  async function checkPost(
+    workflowId: string,
+    post: { link: string; title: string | null; slug: string },
+    events: AutopilotEvent[]
+  ): Promise<boolean> {
+    if (!options.fetcher) return false;
+    const { link, title } = post;
     const problem = await checkPage(link, title);
     if (!problem) return false;
 
     let detail = `${problem}; `;
     try {
-      detail += (await options.unpublish?.(result.seoOutput.slug))?.detail ?? "left as it is";
+      detail += (await options.unpublish?.(post.slug))?.detail ?? "left as it is";
     } catch (error) {
       detail += `setting it back to draft failed: ${error instanceof Error ? error.message : String(error)}`;
     }
@@ -291,6 +319,30 @@ export function createAutopilotGuard(options: AutopilotGuardOptions): AutopilotG
     },
 
     paused: () => load().pause !== null,
+
+    async verifyPost(workflowId, post, events) {
+      try {
+        return await checkPost(workflowId, post, events);
+      } catch (error) {
+        logger.error("Autopilot could not check a post", {
+          workflowId,
+          error: error instanceof Error ? error.message : String(error)
+        });
+        return false;
+      }
+    },
+
+    async publishFailed(failure, events) {
+      if (!PUBLISHER_REFUSALS.includes(failure.code)) return;
+      await pause(
+        {
+          reason: "publisher_refused",
+          detail: `The blog refused the credentials: ${failure.message}`,
+          needsUser: true
+        },
+        events
+      );
+    },
 
     async checkPause() {
       const current = load();

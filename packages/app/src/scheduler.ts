@@ -20,6 +20,11 @@ import {
   type AutopilotPause,
   type RevertedPost
 } from "./autopilot-guard";
+import {
+  createPublishingCalendar,
+  type CalendarView,
+  type PublishingCalendarOptions
+} from "./calendar";
 import type { ProfileService } from "./profile";
 import type { TopicSelector } from "./selection";
 import type { SitePostService } from "./site-posts";
@@ -42,7 +47,8 @@ export type LimitReason =
   | "max_cost_per_day"
   | "max_cost_per_month"
   | "waiting_for_retry"
-  | "autopilot_paused";
+  | "autopilot_paused"
+  | "buffer_full";
 
 /** Reasons that are the normal shape of a schedule, not news: no notification. */
 const ROUTINE_LIMITS: readonly LimitReason[] = [
@@ -52,7 +58,8 @@ const ROUTINE_LIMITS: readonly LimitReason[] = [
   "already_ran_today",
   "max_posts_per_week",
   "waiting_for_retry",
-  "autopilot_paused"
+  "autopilot_paused",
+  "buffer_full"
 ];
 
 /** Limits that only pace new articles: the autopilot still finishes the runs it started. */
@@ -60,7 +67,8 @@ const RHYTHM_LIMITS: readonly LimitReason[] = [
   "not_publishing_day",
   "before_publish_time",
   "already_ran_today",
-  "max_posts_per_week"
+  "max_posts_per_week",
+  "buffer_full"
 ];
 
 /** Weekday, minute of the day and the instants of local midnight and month start in `timeZone`. */
@@ -163,6 +171,8 @@ export interface SchedulerService {
   runOnce(options?: RunOnceOptions): Promise<RunOnceOutcome>;
   /** Recent calls, today's usage against the limits, and whether a call could run now. */
   status(): SchedulerStatus;
+  /** The publishing calendar (ADR-067); null without the SQLite store. */
+  calendar(): CalendarView | null;
 }
 
 export interface SchedulerServiceOptions {
@@ -190,6 +200,11 @@ export interface SchedulerServiceOptions {
     AutopilotGuardOptions,
     "state" | "probes" | "fetcher" | "unpublish" | "verifyDelaysMs" | "sleep"
   >;
+  /**
+   * The publishing calendar (ADR-067): when active, runs are held when they pass the checks and
+   * published on the rhythm's slots, and a new article is written only while the buffer is short.
+   */
+  calendar?: Pick<PublishingCalendarOptions, "store" | "canSchedule">;
   /** Told when a daily limit stops a run; the notifier decides whether it sends that event. */
   notifier?: Notifier;
   /** The clock for the lock, the limits and the window (tests). */
@@ -222,10 +237,43 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
           clock
         })
       : undefined;
+  const publishingCalendar =
+    options.calendar && memory
+      ? createPublishingCalendar({
+          ...options.calendar,
+          config,
+          workflow,
+          memory,
+          research,
+          guard,
+          notifier: options.notifier,
+          logger,
+          clock
+        })
+      : undefined;
+  const calendar =
+    publishingCalendar?.active && options.autopilotStore ? publishingCalendar : undefined;
   const autopilot =
     config.OPENBLOG_AUTOPILOT && options.autopilotStore && memory
       ? createAutopilot({
-          onSettled: guard?.observe,
+          onSettled: async (workflowId, driven, events) => {
+            await guard?.observe(workflowId, driven, events);
+            // A held run that passed the checks waits in the calendar for its slot.
+            if (calendar?.active && driven.status === "awaiting_approval") {
+              const candidateId = options.autopilotStore?.get(workflowId)?.candidateId;
+              let candidate: CandidateRecord | null = null;
+              try {
+                candidate = candidateId ? research.get(candidateId) : null;
+              } catch {
+                candidate = null;
+              }
+              const title =
+                driven.result && "seoOutput" in driven.result
+                  ? (driven.result.seoOutput?.title ?? null)
+                  : null;
+              calendar.add(workflowId, candidate, title);
+            }
+          },
           isPaused: guard?.paused,
           workflow,
           store: options.autopilotStore,
@@ -242,6 +290,7 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
    * (any call may start one). Ignores the other limits, which the dashboard shows apart.
    */
   function nextPublishingSlot(now: Date): string | null {
+    if (calendar) return calendar.view().slots[0]?.at ?? null;
     const days = config.OPENBLOG_PUBLISH_DAYS;
     const time = config.OPENBLOG_PUBLISH_TIME;
     if (!days && !time) return null;
@@ -272,6 +321,23 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
       };
     }
     const local = zonedClock(now, config.OPENBLOG_TIMEZONE);
+    // With the calendar the rhythm decides when articles go live, not when they are written.
+    const rhythm = calendar ? undefined : limitOfRhythm(now, local);
+    if (rhythm) return rhythm;
+    if (calendar && !calendar.needsArticle()) {
+      return {
+        reason: "buffer_full",
+        detail: `${config.OPENBLOG_CALENDAR_BUFFER} articles are ready for the calendar's next slots`
+      };
+    }
+    return limitOfCost(now, local);
+  }
+
+  /** The weekly rhythm's limits on starting an article (without the calendar). */
+  function limitOfRhythm(
+    now: Date,
+    local: ReturnType<typeof zonedClock>
+  ): { reason: LimitReason; detail: string } | undefined {
     const days = config.OPENBLOG_PUBLISH_DAYS;
     if (days && !days.includes(local.weekday as (typeof days)[number])) {
       return {
@@ -299,6 +365,14 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
         };
       }
     }
+    return undefined;
+  }
+
+  /** The monthly and daily cost and run limits. */
+  function limitOfCost(
+    now: Date,
+    local: ReturnType<typeof zonedClock>
+  ): { reason: LimitReason; detail: string } | undefined {
     const perMonth = config.OPENBLOG_MAX_COST_PER_MONTH;
     if (perMonth !== undefined) {
       const spent = store.usageSince(local.startOfMonth).costUsd;
@@ -384,6 +458,8 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
   }
 
   return {
+    calendar: () => publishingCalendar?.view() ?? null,
+
     status(): SchedulerStatus {
       const now = clock();
       const used = store.usageSince(new Date(now.getTime() - DAY_MS));
@@ -498,6 +574,8 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
 
       // Paused by its self-protection: probe, and do nothing else until the probe succeeds.
       const paused = await guard?.checkPause();
+      // Ready articles go live on their slots even while the AI service is down (ADR-067).
+      await calendar?.tick(events);
       if (paused) {
         const detail = `The autopilot paused itself (${paused.reason}): ${paused.detail}`;
         logger.info("Autopilot paused", { reason: paused.reason });
@@ -541,6 +619,12 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
         return { ...common, status: "limit_reached", reason: "waiting_for_retry", detail };
       }
 
+      // The sweep may just have readied an article: the buffer is counted again.
+      if (calendar && !calendar.needsArticle()) {
+        const detail = `${config.OPENBLOG_CALENDAR_BUFFER} articles are ready for the calendar's next slots`;
+        return { ...common, status: "limit_reached", reason: "buffer_full", detail };
+      }
+
       let last: Extract<RunOnceOutcome, { status: "ran" }> | undefined;
       const tries = autopilot ? AUTOPILOT_CANDIDATES_PER_CALL : 1;
       for (let attempt = 0; attempt < tries; attempt += 1) {
@@ -571,7 +655,8 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
 
         // Registered and marked first: a crash during the run leaves a resumable run, never a
         // candidate that would be picked again.
-        const pending = await workflow.begin(brief.data);
+        // With the calendar the article waits for its slot instead of going live (ADR-067).
+        const pending = await workflow.begin(calendar ? { ...brief.data, hold: true } : brief.data);
         if (pending.workflowId) {
           research.markUsed(candidate.id, pending.workflowId);
         }

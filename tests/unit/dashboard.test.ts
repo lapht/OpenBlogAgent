@@ -431,6 +431,7 @@ describe("dashboard state", () => {
     expect(parseRoute("#/")).toEqual({ name: "home" });
     expect(parseRoute("#/setup")).toEqual({ name: "setup" });
     expect(parseRoute("#/setup/ai")).toEqual({ name: "setup", step: "ai" });
+    expect(parseRoute("#/calendar")).toEqual({ name: "calendar" });
     expect(parseRoute("#/runs")).toEqual({ name: "runs" });
     expect(parseRoute("#/runs/new")).toEqual({ name: "new-run" });
     expect(parseRoute("#/topics")).toEqual({ name: "topics" });

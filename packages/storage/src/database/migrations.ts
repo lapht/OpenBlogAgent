@@ -377,6 +377,26 @@ const migrations: Migration[] = [
         error TEXT
       );
     `);
+  },
+
+  // v21: the publishing calendar, the ready articles and the slots they take (ADR-067).
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS calendar_entries (
+        workflow_id TEXT PRIMARY KEY,
+        candidate_id TEXT,
+        title TEXT,
+        news INTEGER NOT NULL DEFAULT 0,
+        news_date TEXT,
+        ready_at TEXT NOT NULL,
+        slot_at TEXT,
+        status TEXT NOT NULL,
+        link TEXT,
+        detail TEXT,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS calendar_entries_status ON calendar_entries (status, slot_at);
+    `);
   }
 ];
 
