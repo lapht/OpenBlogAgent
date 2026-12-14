@@ -1,6 +1,6 @@
 # OpenBlogAgent
 
-**From a topic to a reviewed blog draft, on your own machine.** A self-hosted AI writing pipeline with a quality gate, human approval and the providers you choose.
+**A blog that writes itself, from one Docker container.** A self-hosted AI blog agent with fact-checking, a quality gate and the providers you choose.
 
 [![CI](https://github.com/lapht/OpenBlogAgent/actions/workflows/ci.yml/badge.svg)](https://github.com/lapht/OpenBlogAgent/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/lapht/OpenBlogAgent?sort=semver)](https://github.com/lapht/OpenBlogAgent/releases)
@@ -10,7 +10,7 @@
 
 <p align="center"><img src="docs/img/dashboard-run.png" width="760" alt="The dashboard's run page: quality gate passed, title, slug, category, tags and the rendered article. Demo data."><br><sub>The run page of the dashboard. Demo data.</sub></p>
 
-OpenBlogAgent plans, writes, edits and optimizes an article with an LLM, checks it against deterministic quality rules, and sends it to your blog **as a draft** that you approve. It can find topics in your feeds and sitemaps, run on a schedule within daily limits, and tell you when something needs a person. Everything is stored in one SQLite file, so any run can be inspected, resumed or approved later.
+Tell OpenBlogAgent what your blog is about and it does the rest: it finds topics on those subjects, writes with the LLM you choose, checks every claim against its sources, adds internal links and a free cover, and publishes on your calendar, learning from the statistics what readers like. Out of the box articles go to your blog **as drafts** that you approve; the setup wizard lets you choose automatic publishing instead, for articles that passed every check. Everything is stored in one SQLite file, so any run can be inspected, resumed or approved later.
 
 ## Features
 
@@ -23,7 +23,10 @@ OpenBlogAgent plans, writes, edits and optimizes an article with an LLM, checks 
 | Duplicate policy: topic, slug, title, remote post; semantic with embeddings (opt-in)                                                          | stable                                                               |
 | Article brief, grounded generation from source pages, internal links, keyword rules, prompt overrides                                         | stable                                                               |
 | Topic backlog from RSS/Atom feeds and sitemaps, scoring, enrichment; scheduler with limits; webhooks                                          | stable                                                               |
-| Web dashboard: runs and review, topics, settings with connection tests                                                                        | stable                                                               |
+| Autopilot: topics from your subjects (editorial profile, Wikipedia, discovered feeds, gap analysis), judged choice with variety, self-healing | new                                                                  |
+| Fact-check against source excerpts, visible to readers; article types; semantic internal links; free cover images with credit                 | new                                                                  |
+| Publishing calendar with a buffer of ready articles; statistics (anonymous counter or Search Console) that steer topic choice                 | new                                                                  |
+| Web dashboard: setup wizard, status, runs and review, topics, blog profile, calendar, performance, settings with connection tests             | stable                                                               |
 | Local-first HTTP API, runtime settings in versions, encrypted write-only credentials                                                          | stable                                                               |
 | Multi-arch image on GHCR (`amd64`, `arm64`)                                                                                                   | stable                                                               |
 
