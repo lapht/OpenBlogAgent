@@ -28,7 +28,9 @@ export function registerHostAllowlist(
     learnedHosts: () => string[];
     unclaimed: () => boolean;
     servedDuringSetup: (request: FastifyRequest) => boolean;
-  }
+  },
+  /** Requests served whatever the host: the statistics pixel (ADR-068). */
+  publicPath?: (request: FastifyRequest) => boolean
 ): void {
   const allowed = new Set([...LOOPBACK_HOSTS, ...allowedHosts.map((host) => host.toLowerCase())]);
   app.addHook("onRequest", async (request) => {
@@ -36,6 +38,7 @@ export function registerHostAllowlist(
     if (name && allowed.has(name)) return;
     if (name && setup?.learnedHosts().includes(name)) return;
     if (name && setup?.unclaimed() && setup.servedDuringSetup(request)) return;
+    if (publicPath?.(request)) return;
     throw new ApiError(
       421,
       "host_not_allowed",

@@ -542,7 +542,11 @@ export interface CreateArticleGenerationWorkflowOptions {
    * verification box always, when there are some; the AI transparency note unless `aiNote` is false.
    * Without this option nothing is added but the sources.
    */
-  finishing?: { aiNote: false | { text?: string } };
+  finishing?: {
+    aiNote: false | { text?: string };
+    /** The statistics pixel's address for a run (ADR-068); absent or undefined: no pixel. */
+    pixel?: (workflowId: string) => string | undefined;
+  };
   /** Optional LLM second opinion on articles that passed the deterministic gate. Off by default. */
   review?: {
     enabled?: boolean;
@@ -1443,7 +1447,10 @@ export function createArticleGenerationWorkflow(
                 verification.claims.filter((claim) => claim.verdict !== "supported").length
             )
           },
-          aiNote: options.finishing?.aiNote ?? false
+          aiNote: options.finishing?.aiNote ?? false,
+          ...(state.workflowId && options.finishing?.pixel?.(state.workflowId)
+            ? { pixel: options.finishing.pixel(state.workflowId) }
+            : {})
         });
         return { finishedText };
       })

@@ -607,8 +607,47 @@ function publishStep(view: StepView): HTMLElement {
       }
     );
 
+  // Statistics (ADR-068): both parts optional; the key is a credential like the others.
+  const trackerUrl = h("input", {
+    name: "trackerUrl",
+    type: "url",
+    value: current(view, "OPENBLOG_STATS_TRACKER_URL"),
+    placeholder: "https://stats.myblog.com"
+  });
+  const consoleSite = h("input", {
+    name: "consoleSite",
+    value: current(view, "OPENBLOG_SEARCH_CONSOLE_SITE"),
+    placeholder: "sc-domain:myblog.com"
+  });
+  const consoleKey = h("textarea", { name: "consoleKey", rows: "4", autocomplete: "off" });
+  const applyStats = () =>
+    save(
+      view,
+      {
+        OPENBLOG_STATS_TRACKER_URL: trackerUrl.value.trim().replace(/\/+$/, "") || null,
+        OPENBLOG_SEARCH_CONSOLE_SITE: consoleSite.value.trim() || null
+      },
+      { OPENBLOG_SEARCH_CONSOLE_CREDENTIALS: consoleKey.value.trim() }
+    );
+  const statistics = h(
+    "details",
+    { class: "images" },
+    h("summary", {}, text.statsTitle),
+    h("p", { class: "muted" }, text.statsIntro),
+    guide(text.trackerGuide),
+    field(text.trackerUrl, trackerUrl),
+    guide(text.searchConsoleGuide),
+    field(text.searchConsoleSite, consoleSite),
+    field(text.searchConsoleKey, consoleKey, kept("OPENBLOG_SEARCH_CONSOLE_CREDENTIALS")),
+    tester(text.searchConsoleTest, async () => {
+      await applyStats();
+      return view.context.api.checkSearchConsole();
+    })
+  );
+
   const apply = async () => {
     await applyImages();
+    await applyStats();
     const value = radioValue(target, "target");
     if (value === "wordpress") {
       await save(
@@ -643,7 +682,8 @@ function publishStep(view: StepView): HTMLElement {
       target,
       ...sections,
       tester(text.test, async () => view.context.api.testPublisher(await apply())),
-      images
+      images,
+      statistics
     ],
     async () => {
       await apply();

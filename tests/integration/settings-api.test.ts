@@ -93,6 +93,7 @@ describe("settings API (configuration view)", () => {
       "schedule",
       "notifications",
       "images",
+      "statistics",
       "prompts",
       "server"
     ]);
