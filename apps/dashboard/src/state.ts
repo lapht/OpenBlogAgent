@@ -392,6 +392,7 @@ export type Route =
   | { name: "settings" }
   | { name: "blog" }
   | { name: "calendar" }
+  | { name: "stats" }
   | { name: "not-found" };
 
 /** Hash routes, so the server serves one page and any address reloads to the same view. */
@@ -406,6 +407,7 @@ export function parseRoute(hash: string): Route {
   if (path === "/settings") return { name: "settings" };
   if (path === "/blog") return { name: "blog" };
   if (path === "/calendar") return { name: "calendar" };
+  if (path === "/stats") return { name: "stats" };
   const run = /^\/runs\/([^/]+)$/.exec(path);
   if (run) return { name: "run", id: decodeURIComponent(run[1]!) };
   return { name: "not-found" };

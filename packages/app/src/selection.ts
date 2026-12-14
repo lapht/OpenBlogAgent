@@ -7,6 +7,7 @@ import type { CandidateJudgment, CandidateRecord, TopicBacklogStore } from "@ope
 import { articleTypeSchema, type ArticleType, type EditorialProfile } from "@openblog/types";
 
 import type { ProfileService } from "./profile";
+import type { PerformanceWeights } from "./stats";
 import type { ResearchService } from "./research";
 import type { SemanticIndex } from "./semantic";
 
@@ -27,6 +28,11 @@ const JUDGMENT_TTL_MS = 7 * 86_400_000;
 export const DUPLICATE_OVERLAP = 0.5;
 /** Points a subject loses per place in the rotation (0: the subject written least recently). */
 const ROTATION_PENALTY = 2;
+/**
+ * Points per unit of a subject's performance weight above or below 1 (ADR-068): a subject read twice
+ * as much as the average gains 4 points, one read half as much loses 2.
+ */
+export const PERFORMANCE_POINTS = 4;
 
 /** After this many articles of one type in a row, that type rests (ADR-063). */
 export const MAX_SAME_TYPE = 2;
@@ -89,7 +95,8 @@ export function rotationRanks(subjects: string[], recentSubjects: Array<string |
 export function chooseArticleType(
   suggested: readonly string[],
   timely: boolean,
-  recentTypes: Array<string | null>
+  recentTypes: Array<string | null>,
+  typeWeight: (type: ArticleType) => number = () => 1
 ): { type: ArticleType | undefined; resting: ArticleType | null } {
   const valid = [
     ...new Set(
@@ -100,6 +107,9 @@ export function chooseArticleType(
     )
   ];
   if (valid.length === 0) return { type: undefined, resting: null };
+  // Types that did better on this blog move up among the suggestions (ADR-068); a stable sort,
+  // so without statistics the model's order stays.
+  valid.sort((a, b) => typeWeight(b) - typeWeight(a));
   if (timely && valid.includes("news")) valid.unshift(...valid.splice(valid.indexOf("news"), 1));
   const last = recentTypes.slice(0, MAX_SAME_TYPE);
   const same =
@@ -148,7 +158,8 @@ export interface Judged {
 export function pickBest(
   judged: Judged[],
   now: Date,
-  rank: (subject: string | null) => number
+  rank: (subject: string | null) => number,
+  subjectWeight: (subject: string | null) => number = () => 1
 ): { chosen: Judged | undefined; rejected: Judged[] } {
   const rejected = judged.filter(
     ({ judgment }) =>
@@ -159,7 +170,8 @@ export function pickBest(
     (judgment
       ? judgment.relevance + judgment.timeliness + judgment.value - judgment.risk
       : candidate.score / 10) -
-    ROTATION_PENALTY * rank(candidate.subject);
+    ROTATION_PENALTY * rank(candidate.subject) +
+    PERFORMANCE_POINTS * (subjectWeight(candidate.subject) - 1);
   const sorted = [...eligible].sort(
     (a, b) =>
       Number(isTimely(b.candidate, now)) - Number(isTimely(a.candidate, now)) ||
@@ -192,6 +204,8 @@ export interface TopicSelectorOptions {
   logger: ILogger;
   clock: () => Date;
   recordUsage?(kind: string, usage: { totalTokens: number; costUsd: number }): void;
+  /** How subjects and types did on this blog (ADR-068); absent or null: no effect. */
+  weights?(): PerformanceWeights | null;
 }
 
 const describe = (error: unknown): string =>
@@ -362,7 +376,11 @@ export function createTopicSelector(options: TopicSelectorOptions): TopicSelecto
       const { judged } = profile
         ? await judge(listed, profile)
         : { judged: listed.map((candidate) => ({ candidate, judgment: null })) };
-      const { chosen, rejected } = pickBest(judged, now, rank);
+      const weights = options.weights?.() ?? null;
+      const subjectWeight = (subject: string | null) =>
+        (subject && weights?.subjects[subject]?.weight) || 1;
+      const typeWeight = (type: string) => weights?.types[type]?.weight ?? 1;
+      const { chosen, rejected } = pickBest(judged, now, rank, subjectWeight);
 
       for (const entry of rejected) {
         const reason = `judged not worth writing: ${reasonFor(entry, [])}`;
@@ -378,7 +396,10 @@ export function createTopicSelector(options: TopicSelectorOptions): TopicSelecto
               `"${resting}" rests after ${config.OPENBLOG_SELECTION_MAX_SAME_SUBJECT} articles in a row`
             ]
           : []),
-        ...(chosen.candidate.subject ? [`subject "${chosen.candidate.subject}"`] : [])
+        ...(chosen.candidate.subject ? [`subject "${chosen.candidate.subject}"`] : []),
+        ...(subjectWeight(chosen.candidate.subject) !== 1
+          ? [`its subject performs ×${subjectWeight(chosen.candidate.subject)} on this blog`]
+          : [])
       ];
       // A type set by a person on the candidate stays; otherwise the judgment suggests one.
       const given = articleTypeSchema.safeParse(chosen.candidate.brief?.articleType);
@@ -390,7 +411,8 @@ export function createTopicSelector(options: TopicSelectorOptions): TopicSelecto
         const picked = chooseArticleType(
           chosen.judgment.types ?? [],
           isTimely(chosen.candidate, now),
-          recentTypes
+          recentTypes,
+          typeWeight
         );
         articleType = picked.type;
         if (picked.type) {

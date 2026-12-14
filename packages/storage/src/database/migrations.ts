@@ -397,6 +397,28 @@ const migrations: Migration[] = [
       );
       CREATE INDEX IF NOT EXISTS calendar_entries_status ON calendar_entries (status, slot_at);
     `);
+  },
+
+  // v22: statistics, as daily counts only: tracker views and Search Console rows (ADR-068).
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS page_views (
+        workflow_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        referrer TEXT NOT NULL,
+        views INTEGER NOT NULL,
+        PRIMARY KEY (workflow_id, day, referrer)
+      );
+      CREATE TABLE IF NOT EXISTS search_stats (
+        day TEXT NOT NULL,
+        page TEXT NOT NULL,
+        query TEXT NOT NULL,
+        clicks INTEGER NOT NULL,
+        impressions INTEGER NOT NULL,
+        position REAL NOT NULL,
+        PRIMARY KEY (day, page, query)
+      );
+    `);
   }
 ];
 

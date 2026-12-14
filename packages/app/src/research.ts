@@ -50,6 +50,8 @@ const GAP_KEY = "research.gapAt";
 const GAP_OVERLAP = 0.6;
 /** Weight of a gap proposal: above Wikipedia's own pages, below a site's feed. */
 const GAP_WEIGHT = 1.2;
+/** Weight of a search query the blog already shows up for (ADR-068): proven demand. */
+const DEMAND_WEIGHT = 1.4;
 
 /** Reads and validates the sources file; throws with the file name and every problem. */
 export function loadResearchSources(file: string): TopicSourceConfig[] {
@@ -148,6 +150,13 @@ export interface ResearchService {
     id: string,
     overrides?: Record<string, unknown>
   ): { candidate: CandidateRecord; brief: ArticleBrief };
+  /**
+   * Search Console queries with impressions and no article (ADR-068) become candidates, each
+   * grounded on a Wikipedia page, unless they repeat an article or a queued candidate. Never throws.
+   */
+  addSearchDemand(
+    queries: Array<{ query: string; impressions: number }>
+  ): Promise<{ created: CandidateRecord[]; skipped: Array<{ title: string; reason: string }> }>;
 }
 
 export interface ResearchServiceOptions {
@@ -450,7 +459,70 @@ export function createResearchService(options: ResearchServiceOptions): Research
     };
   }
 
+  async function addSearchDemand(queries: Array<{ query: string; impressions: number }>) {
+    const skipped: Array<{ title: string; reason: string }> = [];
+    if (!options.autoSources || queries.length === 0) return { created: [], skipped };
+    const now = clock();
+    const profile = (await options.profile?.ensure())?.profile;
+    const covered = [
+      ...backlog.listCovered().map((article) => article.title ?? article.topic),
+      ...(["accepted", "used", "new"] as const).flatMap((status) =>
+        backlog.list({ status, limit: 100 }).map((candidate) => candidate.title)
+      )
+    ];
+    const found: TopicCandidate[] = [];
+    const subjects = profile
+      ? await options.autoSources.classify(
+          profile,
+          queries.map((entry) => entry.query)
+        )
+      : queries.map(() => null);
+    for (const [index, { query, impressions }] of queries.entries()) {
+      const repeated = covered.find((title) => tokenOverlap(query, title) >= GAP_OVERLAP);
+      if (repeated) {
+        skipped.push({ title: query, reason: `repeats "${repeated}"` });
+        continue;
+      }
+      const page = await options.autoSources.groundingPage(query, (url) => {
+        const key = urlKey(url);
+        return !key || backlog.hasUrlKey(key) || found.some((entry) => entry.url === url);
+      });
+      if (!page) {
+        skipped.push({ title: query, reason: "no free Wikipedia page to ground it" });
+        continue;
+      }
+      found.push({
+        title: query.charAt(0).toUpperCase() + query.slice(1),
+        url: page.url,
+        summary: `Searched on Google: the blog appeared ${impressions} times for it in the last weeks without an article on it`,
+        source: "Search Console",
+        weight: DEMAND_WEIGHT,
+        ...(subjects[index] ? { subject: subjects[index]! } : {})
+      });
+    }
+    if (found.length === 0) return { created: [], skipped };
+    try {
+      const sources = config.OPENBLOG_RESEARCH_SOURCES_FILE
+        ? loadResearchSources(config.OPENBLOG_RESEARCH_SOURCES_FILE)
+        : [];
+      const scored = await score(found, sources, profile, now, backlog.listCovered());
+      const stored = backlog.upsertCollected(scored.inputs, {
+        now,
+        autoAcceptMinScore: config.OPENBLOG_RESEARCH_AUTO_ACCEPT_MIN_SCORE
+      });
+      options.logger?.info("Search demand added", { created: stored.created.length });
+      return { created: stored.created, skipped };
+    } catch (error) {
+      options.logger?.warn("Search demand could not be added", {
+        error: error instanceof Error ? error.message : String(error)
+      });
+      return { created: [], skipped };
+    }
+  }
+
   return {
+    addSearchDemand,
+
     async collect(): Promise<CollectOutcome> {
       const subjects = parseSubjects(config.OPENBLOG_SUBJECTS);
       const automatic =

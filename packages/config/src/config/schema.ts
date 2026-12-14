@@ -387,6 +387,23 @@ export const envSchema = z.object({
   OPENBLOG_IMAGE_API_BASE_URL: optionalString().pipe(z.string().url().optional()),
   /** Key of that images API. */
   OPENBLOG_IMAGE_API_KEY: optionalString(), // secret
+
+  /**
+   * Public address at which the container's tracker path `/t/` is reachable (ADR-068), e.g.
+   * `https://stats.myblog.com`. Set: every new article carries an anonymous, cookieless pixel.
+   */
+  OPENBLOG_STATS_TRACKER_URL: optionalString().pipe(
+    z
+      .string()
+      .url()
+      .refine((value) => /^https?:\/\//i.test(value), "must be an http or https URL")
+      .transform((value) => value.replace(/\/+$/, ""))
+      .optional()
+  ),
+  /** The Search Console property: `sc-domain:myblog.com` or `https://myblog.com/`. */
+  OPENBLOG_SEARCH_CONSOLE_SITE: optionalString(),
+  /** JSON key of a Google service account with read access to that property. */
+  OPENBLOG_SEARCH_CONSOLE_CREDENTIALS: optionalString(), // secret
   /** Image model of that API. */
   OPENBLOG_IMAGE_API_MODEL: optionalString(),
   /** USD one image of that API costs, counted in the run's cost (the API does not report it). */
@@ -485,5 +502,6 @@ export const SECRET_ENV_KEYS = [
   "OPENBLOG_PEXELS_API_KEY",
   "OPENBLOG_UNSPLASH_ACCESS_KEY",
   "OPENBLOG_CLOUDFLARE_API_TOKEN",
-  "OPENBLOG_IMAGE_API_KEY"
+  "OPENBLOG_IMAGE_API_KEY",
+  "OPENBLOG_SEARCH_CONSOLE_CREDENTIALS"
 ] as const satisfies readonly (keyof EnvSchema)[];

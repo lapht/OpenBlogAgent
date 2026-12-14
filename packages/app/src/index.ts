@@ -34,7 +34,12 @@ import {
 } from "@openblog/publishers";
 import { createSQLiteMemoryService, type SQLiteMemoryServiceHandle } from "@openblog/storage";
 
-import { createPoliteFetcher, createSourceReader, type ContentFetcher } from "@openblog/research";
+import {
+  createPoliteFetcher,
+  createSourceReader,
+  tokenOverlap,
+  type ContentFetcher
+} from "@openblog/research";
 import { createAutoSources } from "./auto-sources";
 import { createContentFetcherFromConfig } from "./fetcher";
 import { loadPromptOverrides } from "./prompts";
@@ -50,6 +55,7 @@ import { createCoverImageService } from "./cover-images";
 import { createAccessService, type AccessService } from "./access";
 import { createDryRunPublisher, trialWorkspace, type TrialResult } from "./trial";
 import { loadStaticTaxonomy } from "./taxonomy";
+import { createStatsService, trackerPixelUrl, type StatsService } from "./stats";
 
 export { loadStaticTaxonomy, type StaticTaxonomy } from "./taxonomy";
 export { createDryRunPublisher, type TrialResult } from "./trial";
@@ -119,6 +125,24 @@ export {
   type EnrichOutcome,
   type ResearchService
 } from "./research";
+export {
+  createStatsService,
+  groupWeights,
+  pageKey,
+  PIXEL_GIF,
+  TRACKER_PATH_PREFIX,
+  trackerPixelUrl,
+  type ArticlePerformance,
+  type PerformanceWeights,
+  type StatsReport,
+  type StatsService
+} from "./stats";
+export {
+  createSearchConsoleClient,
+  parseServiceAccount,
+  SearchConsoleError,
+  serviceAccountAssertion
+} from "./search-console";
 export {
   calendarActive,
   createPublishingCalendar,
@@ -208,6 +232,8 @@ export interface ApplicationOverrides {
    * model id the vectors are stored with. Used only when the setting is not `none`.
    */
   embeddings?: { provider: EmbeddingProvider; model: string };
+  /** `fetch` for Google's token and Search Console APIs (tests). */
+  statsHttp?: (url: string, init?: RequestInit) => Promise<Response>;
   /** `fetch` for the image APIs: Openverse, Pexels, Unsplash, Cloudflare (tests). */
   imageHttp?: (url: string, init?: RequestInit) => Promise<Response>;
   /**
@@ -251,6 +277,11 @@ export interface Application {
    * without the SQLite store.
    */
   sitePosts?: SitePostService;
+  /**
+   * Statistics (ADR-068): the anonymous tracker and Search Console, and what they teach selection.
+   * Absent without the SQLite store.
+   */
+  stats?: StatsService;
   /** Stored runtime settings; absent without `overrides.environment` or the SQLite store. */
   settings?: SettingsService;
   /** Dashboard access (setup code, password, sessions, learned hosts); absent without the SQLite store. */
@@ -286,6 +317,7 @@ interface Runtime {
   profile?: ProfileService;
   semantic?: SemanticIndex;
   sitePosts?: SitePostService;
+  stats?: StatsService;
   info: Application["info"];
 }
 
@@ -479,7 +511,8 @@ async function buildRuntime(
     finishing: {
       aiNote: config.OPENBLOG_AI_NOTE
         ? { ...(config.OPENBLOG_AI_NOTE_TEXT ? { text: config.OPENBLOG_AI_NOTE_TEXT } : {}) }
-        : false
+        : false,
+      pixel: (workflowId) => trackerPixelUrl(config, workflowId)
     },
     review: {
       enabled: config.OPENBLOG_REVIEW_ENABLED,
@@ -553,6 +586,24 @@ async function buildRuntime(
         })
       : undefined;
 
+  const stats = memoryStore
+    ? createStatsService({
+        config,
+        store: memoryStore.stats,
+        state: memoryStore.serverState,
+        covered: () => [
+          ...memoryStore.backlog.listCovered().map((article) => article.title ?? article.topic),
+          ...(["accepted", "used", "new"] as const).flatMap((status) =>
+            memoryStore.backlog.list({ status, limit: 100 }).map((candidate) => candidate.title)
+          )
+        ],
+        repeats: (query, covered) => covered.some((title) => tokenOverlap(query, title) >= 0.6),
+        http: overrides.statsHttp,
+        logger,
+        clock: overrides.clock ?? (() => new Date())
+      })
+    : undefined;
+
   const research = memoryStore
     ? createResearchService({
         config,
@@ -587,6 +638,7 @@ async function buildRuntime(
     research,
     semantic,
     sitePosts,
+    stats,
     scheduler:
       memoryStore && research
         ? createSchedulerService({
@@ -627,8 +679,10 @@ async function buildRuntime(
               logger,
               clock: overrides.clock ?? (() => new Date()),
               recordUsage: (kind, usage) =>
-                memoryStore.scheduler.recordModelUsage(kind, usage, overrides.clock?.())
+                memoryStore.scheduler.recordModelUsage(kind, usage, overrides.clock?.()),
+              ...(stats ? { weights: () => stats.weights() } : {})
             }),
+            ...(stats ? { stats } : {}),
             ...(autoSources && config.OPENBLOG_RESEARCH_AUTO_SOURCES
               ? {
                   findSources: (topic: string, have: string[], count: number) =>
@@ -841,6 +895,9 @@ export async function createApplication(
     },
     get sitePosts() {
       return current.sitePosts;
+    },
+    get stats() {
+      return current.stats;
     },
     get info() {
       return current.info;

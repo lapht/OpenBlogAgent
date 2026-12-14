@@ -26,6 +26,7 @@ import {
   type PublishingCalendarOptions
 } from "./calendar";
 import type { ProfileService } from "./profile";
+import type { StatsService } from "./stats";
 import type { TopicSelector } from "./selection";
 import type { SitePostService } from "./site-posts";
 import type { CollectOutcome, ResearchService } from "./research";
@@ -183,6 +184,11 @@ export interface SchedulerServiceOptions {
   profile?: ProfileService;
   /** The blog's live posts, read again once a day for internal links (ADR-065). */
   sitePosts?: Pick<SitePostService, "ensure">;
+  /**
+   * Statistics (ADR-068), refreshed once a day before collecting: Search Console is read, the
+   * weights recomputed, and queries with search demand and no article become candidates.
+   */
+  stats?: Pick<StatsService, "ensure">;
   /** How the autopilot picks the next topic (ADR-062); without it, the best `new` one by score. */
   selector?: TopicSelector;
   /**
@@ -566,6 +572,9 @@ export function createSchedulerService(options: SchedulerServiceOptions): Schedu
       const profile = await options.profile?.ensure();
       // Once a day: the blog's posts that new articles may link to (never throws).
       await options.sitePosts?.ensure();
+      // Once a day: what the statistics say, and the searches the blog has no article for.
+      const learned = await options.stats?.ensure();
+      if (learned && learned.demand.length > 0) await research.addSearchDemand(learned.demand);
       const collected = collect ? (await research.collect()).counts : undefined;
       const common: Common = { recovered, ...(collected ? { collected } : {}) };
 

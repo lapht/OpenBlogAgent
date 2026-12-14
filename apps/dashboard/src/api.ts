@@ -90,6 +90,37 @@ export interface CalendarEntryPayload {
   detail?: string | null;
 }
 
+/** `GET /stats` (ADR-068). */
+export interface StatsPayload {
+  tracker: { enabled: boolean; pixelBase: string | null };
+  searchConsole: {
+    enabled: boolean;
+    site: string | null;
+    lastFetch: { at: string; rows: number; error: string | null } | null;
+  };
+  periodDays: number;
+  articles: Array<{
+    workflowId: string;
+    title: string | null;
+    url: string | null;
+    subject: string | null;
+    articleType: string | null;
+    publishedAt: string;
+    views: number;
+    byReferrer: Record<string, number>;
+    clicks: number;
+    impressions: number;
+    rate: number;
+  }>;
+  weights: {
+    computedAt: string;
+    articles: number;
+    subjects: Record<string, { weight: number; articles: number }>;
+    types: Record<string, { weight: number; articles: number }>;
+  } | null;
+  opportunities: Array<{ query: string; impressions: number; clicks: number; position: number }>;
+}
+
 /** `GET /calendar`. */
 export interface CalendarPayload {
   active: boolean;
@@ -589,6 +620,8 @@ export function createApiClient(options: ApiClientOptions) {
       ),
     scheduleStatus: () => request<SchedulerStatus>("GET", "/schedule/status"),
     calendar: () => request<CalendarPayload>("GET", "/calendar"),
+    stats: () => request<StatsPayload>("GET", "/stats"),
+    checkSearchConsole: () => request<ConnectionResult>("POST", "/stats/search-console/check"),
     getSettings: () => request<SettingsPayload>("GET", "/settings"),
     updateSettings: (changes: Record<string, string | null>, note?: string) =>
       request<SettingsVersion>("PUT", "/settings", { changes, ...(note ? { note } : {}) }),

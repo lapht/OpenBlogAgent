@@ -45,6 +45,11 @@ export interface FinishOptions {
   verification?: VerificationSummary;
   /** The AI transparency note; `false` leaves it out, `text` replaces the built-in one. */
   aiNote?: false | { text?: string };
+  /**
+   * Address of the statistics pixel of this article (ADR-068): a 1×1 image with an empty alt text
+   * at the very end, counted by the container's tracker. Absent: no pixel.
+   */
+  pixel?: string;
 }
 
 interface FinishTexts {
@@ -322,6 +327,7 @@ export function finishArticle(article: string, options: FinishOptions): string {
     const note = custom || (verification ? texts.aiNoteVerified : texts.aiNote);
     blocks.push(`_${note.replace(/_/g, "\\_")}_`);
   }
+  if (options.pixel) blocks.push(`![](${options.pixel})`);
 
   if (blocks.length === 0) return body;
   return [body, FINISH_MARKER, ...blocks].join("\n\n");

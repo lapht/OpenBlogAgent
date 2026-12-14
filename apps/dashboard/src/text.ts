@@ -138,7 +138,26 @@ export const WIZARD = {
       'Open My Profile → API Tokens → Create Token, use the "Workers AI" template and copy the token.'
     ],
     cloudflareAccount: "Cloudflare account ID",
-    cloudflareToken: "Cloudflare API token"
+    cloudflareToken: "Cloudflare API token",
+    statsTitle: "Statistics (optional)",
+    statsIntro:
+      "With statistics the agent learns which subjects and kinds of article your readers like, and writes more of them. Both parts are optional and free; without them nothing changes.",
+    trackerGuide: [
+      "Counter: every article gets an invisible 1-pixel image served by this container. It uses no cookies and stores only how many times each article was seen per day, never who.",
+      "It needs this container to be reachable from the internet on one path only, /t/ (for example with a Cloudflare Tunnel or your router's reverse proxy pointing at port 3000, limited to /t/). The rest of this dashboard stays private: on that address only the counter answers.",
+      "Write that public address here, for example https://stats.myblog.com. Articles published from now on are counted."
+    ],
+    trackerUrl: "Public address of the counter",
+    searchConsoleGuide: [
+      "Google Search Console tells which searches show your blog. Your site must already be a property there: https://search.google.com/search-console.",
+      "In https://console.cloud.google.com create a project (or pick one), open APIs & Services → Library and enable the Google Search Console API.",
+      "Open IAM & Admin → Service Accounts → Create service account (no role needed), then Keys → Add key → JSON: a file is downloaded.",
+      "In Search Console open Settings → Users and permissions → Add user, paste the service account's e-mail (it ends in iam.gserviceaccount.com) with Restricted permission.",
+      "Write the property as Search Console shows it (sc-domain:myblog.com for a domain property, or the full https:// address) and paste the whole JSON file below."
+    ],
+    searchConsoleSite: "Search Console property",
+    searchConsoleKey: "Service account key (the JSON file's content)",
+    searchConsoleTest: "Test Search Console"
   },
   rhythm: {
     title: "Rhythm and budget",
@@ -253,4 +272,31 @@ export const CALENDAR = {
     reverted: "Taken back",
     discarded: "Discarded"
   } as Record<string, string>
+} as const;
+
+export const STATS = {
+  title: "Performance",
+  intro:
+    "How the articles do, from the anonymous counter in each article and from Google Search Console. The agent writes more on the subjects and in the article types that work, and turns searches the blog shows up for into topics.",
+  off: "No statistics yet: set the public address of the counter or connect Search Console in Settings, Statistics (or in the setup's publishing step).",
+  tracker: (on: boolean) => (on ? "Counter: on" : "Counter: off"),
+  searchConsole: (on: boolean) => (on ? "Search Console: connected" : "Search Console: off"),
+  lastRead: (when: string, rows: number) => `Last read ${when}, ${rows} rows`,
+  readFailed: (error: string) => `The last read failed: ${error}`,
+  articles: (days: number) => `Articles, last ${days} days`,
+  noArticles: "No published articles yet.",
+  columns: ["Article", "Subject", "Type", "Views", "Search clicks", "Impressions", "Per day"],
+  learned: "What the agent learned",
+  notEnough: (min: number) =>
+    `Not enough data yet: at least ${min} articles live for 3 days with some visits. Until then the choice of topics is unchanged.`,
+  subjects: "Subjects",
+  types: "Article types",
+  weight: (weight: number, articles: number) =>
+    `×${weight} (${articles} article${articles === 1 ? "" : "s"})`,
+  opportunities: "Searches without an article",
+  opportunitiesIntro:
+    "Google showed the blog for these searches, but no article is about them: the agent adds the best ones as topics, a few a day.",
+  noOpportunities: "None at the moment.",
+  opportunity: (impressions: number, position: number) =>
+    `${impressions} impressions, average position ${position}`
 } as const;

@@ -176,6 +176,15 @@ export const SETTING_GROUPS = [
       "OPENBLOG_IMAGE_API_COST"
     ]
   },
+  {
+    id: "statistics",
+    label: "Statistics",
+    keys: [
+      "OPENBLOG_STATS_TRACKER_URL",
+      "OPENBLOG_SEARCH_CONSOLE_SITE",
+      "OPENBLOG_SEARCH_CONSOLE_CREDENTIALS"
+    ]
+  },
   { id: "prompts", label: "Prompts", keys: ["OPENBLOG_PROMPTS_DIR"] },
   {
     id: "server",
@@ -350,6 +359,12 @@ export const SETTING_DESCRIPTIONS: Record<SettingKey, string> = {
     "Licenses a stock photo may have: commercial-modification (CC0, public domain, CC BY, CC BY-SA, Pexels, Unsplash), commercial (also CC BY-ND) or any (also non-commercial)",
   OPENBLOG_IMAGE_MIN_RELEVANCE:
     "A stock photo less relevant to the article than this (0 to 1) is not used",
+  OPENBLOG_STATS_TRACKER_URL:
+    "Public address of the container's tracker path (/t/): new articles carry an anonymous, cookieless view counter",
+  OPENBLOG_SEARCH_CONSOLE_SITE:
+    "Google Search Console property (sc-domain:myblog.com or https://myblog.com/) read once a day",
+  OPENBLOG_SEARCH_CONSOLE_CREDENTIALS:
+    "JSON key of a Google service account added as a user of that Search Console property",
   OPENBLOG_PEXELS_API_KEY:
     "Pexels API key, free at https://www.pexels.com/api/ (secret); Pexels is searched before Openverse",
   OPENBLOG_UNSPLASH_ACCESS_KEY:

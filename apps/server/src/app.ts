@@ -15,6 +15,7 @@ import { registerHostAllowlist, registerSecurityHeaders } from "./plugins/local-
 import { registerHealthRoute } from "./routes/health";
 import { registerProfileRoutes } from "./routes/profile";
 import { registerSiteRoutes } from "./routes/site";
+import { isTrackerRequest, registerStatsRoutes, registerTracker } from "./routes/stats";
 import { registerRunRoutes } from "./routes/runs";
 import { registerSecretRoutes } from "./routes/secrets";
 import { registerSettingsRoutes } from "./routes/settings";
@@ -89,6 +90,10 @@ export const buildServer = async (options?: BuildServerOptions): Promise<Fastify
   registerErrorHandler(app);
   // Before anything else answers: a foreign Host is refused even with a valid key (ADR-047).
   const access = application?.access;
+  // The tracker's pixel answers on any host (it is meant to be public); everything else does not.
+  if (application) {
+    registerTracker(app, { application, allowedHosts: options?.allowedHosts ?? [] });
+  }
   registerHostAllowlist(
     app,
     options?.allowedHosts ?? [],
@@ -96,7 +101,8 @@ export const buildServer = async (options?: BuildServerOptions): Promise<Fastify
       learnedHosts: () => access.allowedHosts(),
       unclaimed: () => !access.status().claimed,
       servedDuringSetup
-    }
+    },
+    application ? (request) => isTrackerRequest(request.url) : undefined
   );
   registerSecurityHeaders(app);
   await registerCors(app, options?.corsOrigins);
@@ -142,6 +148,9 @@ export const buildServer = async (options?: BuildServerOptions): Promise<Fastify
     );
     await app.register(async (scope) =>
       registerSettingsRoutes(scope, { application, apiKey: options?.apiKey })
+    );
+    await app.register(async (scope) =>
+      registerStatsRoutes(scope, { application, apiKey: options?.apiKey })
     );
     await app.register(async (scope) =>
       registerSetupRoutes(scope, {

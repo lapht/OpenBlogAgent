@@ -7,6 +7,7 @@ import { ProfileStore } from "../profile";
 import { ManagedSourceStore } from "../sources";
 import { SitePostStore } from "../site";
 import { AutopilotStore, CalendarStore, SchedulerStore } from "../scheduler";
+import { StatsStore } from "../stats";
 import { SecretStore } from "../secrets";
 import { SettingsStore } from "../settings";
 import { runStorageMigrations, SQLiteDatabaseConnection } from "../database";
@@ -34,6 +35,8 @@ export interface SQLiteMemoryServiceHandle {
   autopilot: AutopilotStore;
   /** The publishing calendar (ADR-067) in the same database. */
   calendar: CalendarStore;
+  /** Tracker views and Search Console rows (ADR-068) in the same database. */
+  stats: StatsStore;
   /** Versions of the stored runtime settings in the same database. */
   settings: SettingsStore;
   /** Encrypted credentials in the same database. */
@@ -81,6 +84,7 @@ export async function createSQLiteMemoryService(
     scheduler: new SchedulerStore(db),
     autopilot: new AutopilotStore(db),
     calendar: new CalendarStore(db),
+    stats: new StatsStore(db),
     settings: new SettingsStore(db),
     secrets: new SecretStore(db),
     embeddings: new EmbeddingStore(db),
