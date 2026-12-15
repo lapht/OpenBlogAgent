@@ -17,12 +17,16 @@ A self-hosted, open and extensible pipeline that turns topics into reviewed, pub
 - [x] Operations: authenticated local-first HTTP API, runtime settings in versions, encrypted credentials, release automation with a multi-arch image on GHCR
 - [x] Dashboard: runs and review, topic backlog and scheduler status, configuration with connection tests (0.3.0)
 - [x] Semantic duplicate detection with embeddings (0.3.0)
-- [x] Documentation reorganized by reader journey and a project site
+- [x] Documentation reorganized by reader journey and a project site (0.8.0)
+- [x] Self-contained image: built-in scheduler, local embeddings, first access with a setup code, setup wizard and status page (0.8.0)
+- [x] Autopilot: topics, writing, fact-checking and publishing with no human in the loop, with a monthly budget and self-protection (0.8.0)
+- [x] Editorial profile, automatic topic sources without keys, topic selection with editorial judgment (0.8.0)
+- [x] Article types, transparent fact-checking, semantic internal links, free cover images (0.8.0)
+- [x] Publishing calendar with a buffer of ready articles, built-in statistics that steer topic choice (0.8.0)
 
 ## Next
 
 - [~] Validation against real WordPress and Ghost sites (live smoke tests exist; they run only when credentials are provided)
 - [ ] Metrics and tracing beyond run-correlated logs
-- [ ] Embeddings for internal link ranking
 - [ ] More publishing targets and research source types (see [Extending](extending.md))
 - [ ] Multi-user access in front of the local-first server

@@ -391,7 +391,7 @@ Compose variables (shell or `.env`, not read by the application):
 
 | Variable                   | Default                              | Meaning                                                                                        |
 | -------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `OPENBLOG_IMAGE`           | `ghcr.io/lapht/openblogagent:latest` | Image of every service; pin a version (`…:0.3.0`) or use a local build (`openblogagent:local`) |
+| `OPENBLOG_IMAGE`           | `ghcr.io/lapht/openblogagent:latest` | Image of every service; pin a version (`…:0.8.0`) or use a local build (`openblogagent:local`) |
 | `OPENBLOG_PUBLISH_ADDRESS` | `127.0.0.1`                          | Host address the server port is published on; `0.0.0.0` exposes it to the network              |
 | `OPENBLOG_PUBLISH_PORT`    | `3000`                               | Host port of the server                                                                        |
 
