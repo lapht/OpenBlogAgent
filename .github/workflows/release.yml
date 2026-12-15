@@ -42,6 +42,7 @@ jobs:
     permissions:
       contents: write
       packages: write
+      actions: write # start the Pages workflow after a stable release
     steps:
       - uses: actions/checkout@v4
 
@@ -130,3 +131,11 @@ jobs:
           if [ "$PRERELEASE" = "true" ]; then flags="--prerelease"; else flags="--latest"; fi
           gh release create "${GITHUB_REF_NAME}" --verify-tag --title "v${VERSION}" \
             --notes-file "$RUNNER_TEMP/notes.md" $flags
+
+      # A Release created with GITHUB_TOKEN does not trigger other workflows, so pages.yml's
+      # `release` event never fires: start it on main here so the site shows the new version.
+      - name: Refresh the project site
+        if: steps.meta.outputs.publish == 'true' && steps.meta.outputs.prerelease == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main

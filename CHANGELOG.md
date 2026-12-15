@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- The project site shows the new version after a stable release: the Release workflow now starts the Pages workflow, since a Release created with `GITHUB_TOKEN` does not trigger other workflows.
+
 ## [0.8.0] - 2026-12-15
 
 ### Added
