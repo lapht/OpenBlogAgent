@@ -9,8 +9,6 @@ on:
       - "site/**"
       - "docs/img/**"
       - ".github/workflows/pages.yml"
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -21,20 +19,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # A release event runs on the tag's ref, and the github-pages environment only accepts
-  # deployments from main: on release, run this workflow again on main instead.
-  redispatch:
-    if: github.event_name == 'release'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write # start this workflow on main
-    steps:
-      - env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
-
+  # Stable releases start this workflow on main from release.yml (workflow_dispatch).
   build:
-    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
