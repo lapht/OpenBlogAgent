@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-15
+
 ### Added
 
 - Built-in statistics (ADR-068), both optional and free: an anonymous, cookieless view counter served by the container (`OPENBLOG_STATS_TRACKER_URL`: every new article ends with a 1×1 pixel from `/t/`, the only path answered on that public host; bots, prefetches, repeats and floods are not counted; only daily counts per article and referrer category are stored) and Google Search Console (`OPENBLOG_SEARCH_CONSOLE_SITE`, a service account JSON key in `OPENBLOG_SEARCH_CONSOLE_CREDENTIALS`), read once a day. The agent learns from them: subjects and article types that get more visits gain weight in the autopilot's topic and type choice, and searches the blog shows up for without an article become candidates. A Performance page in the dashboard and `GET /stats`; the wizard's publishing step has an optional Statistics section with a step-by-step Search Console guide and a connection test.
